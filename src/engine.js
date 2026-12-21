@@ -10,7 +10,7 @@ const UI={
   noVoice:{en:"<b>No speech voice is available in this browser.</b> Captions will still advance on their own.",bn:"<b>এই ব্রাউজারে কোনো ভয়েস নেই।</b> ক্যাপশন নিজে নিজেই এগোবে।"},
   quizScore:{en:"Score",bn:"স্কোর"},reset:{en:"Try again",bn:"আবার চেষ্টা করো"},excellent:{en:" · Excellent!",bn:" · চমৎকার!"}
 };
-const S={li:0,ci:0,step:0,lang:"en",playing:false,rate:1,voiceName:{en:"",bn:""},seen:new Set()};
+const S={li:0,ci:0,step:0,lang:"en",playing:false,rate:1,hold:0,voiceName:{en:"",bn:""},seen:new Set()};
 try{const v=JSON.parse(localStorage.getItem("dipme")||"{}");if(v.lang)S.lang=v.lang;if(v.seen)S.seen=new Set(v.seen);if(v.rate)S.rate=v.rate;if(v.li!=null){S.li=v.li;S.ci=v.ci||0}}catch(e){}
 const save=()=>{try{localStorage.setItem("dipme",JSON.stringify({lang:S.lang,seen:[...S.seen],rate:S.rate,li:S.li,ci:S.ci}))}catch(e){}};
 const tr=o=>o==null?"":typeof o==="string"?o:(o[S.lang]??o.en);
@@ -36,7 +36,7 @@ function speakStep(){stopSpeech();const ch=CUR();if(ch.quiz||!S.playing)return;
   const my=++sid,parts=sentences(ch.steps[S.step][S.lang]).map(spoken),spans=[...document.querySelectorAll(".cap .s")];
   const v=pickVoice(S.lang);const est=p=>Math.max(1600,p.length*(S.lang==="bn"?75:62)/S.rate);
   const hl=i=>{spans.forEach(e=>e.classList.remove("act"));spans[i]&&spans[i].classList.add("act")};
-  const finish=()=>{if(my!==sid)return;spans.forEach(e=>e.classList.remove("act"));timers.push(setTimeout(()=>{if(my===sid&&S.playing)advance()},800))};
+  const finish=()=>{if(my!==sid)return;spans.forEach(e=>e.classList.remove("act"));timers.push(setTimeout(()=>{if(my===sid&&S.playing)advance()},Math.max(800,S.hold-Date.now())))};
   if(!synth||!v){let acc=0;parts.forEach((p,i)=>{timers.push(setTimeout(()=>{if(my===sid)hl(i)},acc));acc+=est(p)});timers.push(setTimeout(finish,acc));return}
   let total=0;parts.forEach((p,i)=>{const u=new SpeechSynthesisUtterance(p);u.voice=v;u.lang=v.lang;u.rate=S.rate*(S.lang==="bn"?.95:1);
     u.onstart=()=>{if(my===sid)hl(i)};if(i===parts.length-1){u.onend=finish;u.onerror=finish}
@@ -85,7 +85,7 @@ function render(){if(cleanup){cleanup();cleanup=null}if(panelClean){panelClean()
    ${ch.panel?`<section class="panel" id="panel">${ch.panel()}</section>`:""}
    ${ch.points?`<section class="notes"><h3>${tr(UI.notes)} ${ch.slides?`<span class="ref">${tr(UI.slides)} ${bnNum(ch.slides)}</span>`:""}</h3><ul>${ch.points.map(p=>`<li>${tr(p)}</li>`).join("")}</ul></section>`:""}`;
   const svg=$("#main svg.st");ch._={};ch.init&&ch.init(svg,ch._,ch);
-  $("#stepbar").innerHTML=ch.steps.map((_,i)=>`<i data-i="${i}"></i>`).join("");
+  $("#stepbar").innerHTML=ch.steps.map((_,i)=>`<i data-i="${i}"></i>`).join("");$("#stepbar").classList.toggle("many",ch.steps.length>14);
   document.querySelectorAll("#stepbar i").forEach(e=>e.onclick=()=>{S.step=+e.dataset.i;applyStep();speakStep()});
   $("#prev").onclick=()=>{if(S.step>0){S.step--;applyStep();speakStep()}};
   $("#next").onclick=()=>{if(S.step<ch.steps.length-1){S.step++;applyStep();speakStep()}else if(np)go(...np)};
@@ -101,7 +101,7 @@ function applyStep(){const ch=CUR(),st=ch.steps[S.step],svg=$("#main svg.st");if
   svg.querySelectorAll("[data-scene]").forEach(g=>g.classList.toggle("off",g.dataset.scene!==st.scene));
   const scope=st.scene?svg.querySelector(`[data-scene="${st.scene}"]`):svg;
   scope&&scope.querySelectorAll("[data-s]").forEach(e=>e.classList.toggle("on",+e.dataset.s<=st.k));
-  if(st.fx){const r=st.fx(svg,ch._,ch);if(typeof r==="function")cleanup=r}
+  S.hold=0;if(st.fx){const r=st.fx(svg,ch._,ch);if(typeof r==="function")cleanup=r}
   $("#capp").innerHTML=sentences(st[S.lang]).map(s=>`<span class="s">${s}</span> `).join("");
   document.querySelectorAll("#stepbar i").forEach((e,i)=>e.classList.toggle("on",i<=S.step));
   $("#count").textContent=`${tr(UI.step)} ${bnNum(S.step+1)} ${tr(UI.of)} ${bnNum(ch.steps.length)}`;

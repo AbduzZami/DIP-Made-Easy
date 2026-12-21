@@ -8,6 +8,123 @@ const same=(A,B)=>A.every((r,i)=>r.every((v,j)=>v===B[i][j]));
 const seImg=n=>new Array(n*n).fill(1);
 function hitTemplate(A,T){const R=A.length,C=A[0].length,g=(r,c)=>A[Math.min(R-1,Math.max(0,r))][Math.min(C-1,Math.max(0,c))];
   return A.map((row,r)=>row.map((_,c)=>{for(let i=0;i<3;i++)for(let j=0;j<3;j++){const t=T[i][j];if(t==="X")continue;if(+t!==g(r+i-1,c+j-1))return 0}return 1}))}
+/* ---- step-by-step iteration helpers (chapters 7–9) ---- */
+const bnD=s=>String(s).replace(/\d/g,d=>"০১২৩৪৫৬৭৮৯"[d]);
+const sub=n=>String(n).replace(/\d/g,d=>"₀₁₂₃₄₅₆₇₈₉"[d]);
+const SPD=ms=>ms/(S.rate||1);
+const ones=X=>{const o=[];X.forEach((r,i)=>r.forEach((v,j)=>{if(v)o.push([i,j])}));return o};
+const cnt=X=>X.flat().filter(Boolean).length;
+const pl=(n,w)=>`${n} ${w}${n===1?"":"s"}`;
+/* run a timed list once; the narration waits until the animation has finished */
+function anim(list){let t=0;list.forEach(x=>t+=x[0]);S.hold=Date.now()+t+700;return seq(list,false)}
+/* a 3×3 structuring element drawn over a matrix and moved from pixel to pixel */
+function seFrame(p,M,B,lab){const cs=M.cs,x0=M.cells[0][0].x,y0=M.cells[0][0].y,g=el(p,"g",{class:"sef"+(lab?" lab":""),style:"display:none"}),T=[];
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++){if(!lab&&B[i][j]!==1)continue;el(g,"rect",{x:(j-1)*cs+3,y:(i-1)*cs+3,width:cs-6,height:cs-6,rx:3,class:"i"});
+    if(lab)T.push(txt(g,(j-1)*cs+cs-5,(i-1)*cs+13,String(B[i][j]),"e"))}
+  if(lab)el(g,"rect",{x:-cs-2,y:-cs-2,width:3*cs+4,height:3*cs+4,rx:5,class:"o"});
+  return{g,at(r,c){if(g.style.display==="none"){g.style.transition="none";g.style.display="";g.style.transform=`translate(${x0+c*cs}px,${y0+r*cs}px)`;g.getBoundingClientRect();g.style.transition=""}
+      else g.style.transform=`translate(${x0+c*cs}px,${y0+r*cs}px)`},
+    hide(){g.style.display="none";g.classList.remove("hit")},hit(on){g.classList.toggle("hit",on)},
+    set(B){if(lab)T.forEach((t,n)=>t.textContent=String(B[(n/3)|0][n%3]))}}}
+function legend(p,x,y,items){items.forEach(([k,l],i)=>{el(p,"rect",{x,y:y+i*28,width:18,height:18,class:"cell "+k});txt(p,x+28,y+i*28+14,l,"sm")})}
+
+/* ---- hole filling (slides 40–43): an irregular closed boundary, 4-connected cross ---- */
+const HF_A=["............","...######...","..#......#..",".#........#.",".#........#.",".#.....####.",".#.....#....","..#....#....","...#####....","............"].map(r=>[...r].map(c=>c==="#"?1:0));
+const CROSS=[[0,0],[-1,0],[1,0],[0,-1],[0,1]];
+const HF=(()=>{const R=HF_A.length,C=HF_A[0].length;let X=HF_A.map(r=>r.map(()=>0));X[4][4]=1;const out=[{X}];
+  for(;;){const N=X.map(r=>r.slice());let add=0,blk=0;
+    for(let i=0;i<R;i++)for(let j=0;j<C;j++){if(X[i][j])continue;if(!CROSS.some(([a,b])=>X[i+a]&&X[i+a][j+b]))continue;if(HF_A[i][j])blk++;else{N[i][j]=1;add++}}
+    out.push({prev:X,X:add?N:X,add,blk});if(!add)break;X=N}
+  return out})();
+function paintHF(M,X,prev,union){for(let r=0;r<M.R;r++)for(let c=0;c<M.C;c++){["on","a","c","d","w"].forEach(k=>M.cls(r,c,k,false));const a=HF_A[r][c],x=X[r][c];
+  if(union&&(a||x))M.cls(r,c,"w");else if(a)M.cls(r,c,"on");else if(x)M.cls(r,c,prev&&!prev[r][c]?"a":"c")}}
+function hfSweep(_,X,prev){const M=_.HM,P=ones(prev),ms=SPD(Math.max(150,Math.min(700,6000/P.length)));const L=[[SPD(600),()=>{}]];
+  P.forEach(([r,c])=>L.push([ms,()=>{_.F.at(r,c);CROSS.forEach(([a,b])=>{const i=r+a,j=c+b;if(i<0||j<0||i>=M.R||j>=M.C)return;
+    if(HF_A[i][j]){M.cls(i,j,"on",false);M.cls(i,j,"d")}else if(!prev[i][j])M.cls(i,j,"a")})}]));
+  L.push([SPD(900),()=>{_.F.hide();paintHF(M,X,prev)}]);return L}
+function hfStep(s,k){const last=k===HF.length-1,K=bnD(k),K1=bnD(k-1);
+  if(k===0)return{scene:"hf",k:0,fx:(svg,_)=>{_.F.hide();paintHF(_.HM,s.X,HF_A.map(r=>r.map(()=>0)));$$(svg,"#hf-t").textContent="k = 0: X₀";$$(svg,"#hf-t2").textContent="one seed point inside the hole (row 5, column 5)"},
+    en:"Hole filling, step zero. We start with an array X zero of the same size as A, with every cell set to 0. Only one seed point inside the hole is set to 1, shown in yellow. The blue cells are the boundary A.",
+    bn:"হোল ফিলিং, ধাপ ০। A-এর সমান মাপের একটা অ্যারে X শূন্য নিই, সব ঘর 0। শুধু হোলের ভেতরের একটা বীজ পয়েন্টে 1 বসানো হলো, হলুদ রঙে। নীল ঘরগুলো সীমানা A।"};
+  return{scene:"hf",k:0,fx:(svg,_)=>{_.F.hide();paintHF(_.HM,s.prev,null);$$(svg,"#hf-t").textContent=`k = ${k}: X${sub(k)} = (X${sub(k-1)} ⊕ B) ∩ Aᶜ`;
+      $$(svg,"#hf-t2").textContent="placing B on every filled cell of X"+sub(k-1)+" …";
+      const L=hfSweep(_,s.X,s.prev);L.push([SPD(200),()=>{$$(svg,"#hf-t2").textContent=last?`no new cell: X${sub(k)} = X${sub(k-1)} → stop`:`+${pl(s.add,"new cell")} · ${s.blk} cut by ∩ Aᶜ`}]);return anim(L)},
+    en:last?`Step ${k}. B is placed on every filled cell again, but every cell it reaches is either already filled or on the boundary, so ${s.blk} cells are cut away and no new cell is filled. X ${k} equals X ${k-1}, so the algorithm stops. The green region is the filled hole.`
+      :`Step ${k}. First, dilation: the cross-shaped B is placed on every filled cell of X ${k-1}, one by one, so the filled region spreads one cell up, down, left and right. Then, intersection with A complement: `+(s.blk?`${s.blk} cell${s.blk>1?"s":""} that land on the boundary are cut away, shown in red. `:"no cell lands on the boundary yet, so nothing is cut away. ")+(s.add===1?"1 new cell is filled, shown in yellow.":`${s.add} new cells are filled, shown in yellow.`),
+    bn:last?`ধাপ ${K}। আবার প্রতিটা ভরা ঘরে B বসানো হলো, কিন্তু যেখানে পৌঁছায় সেটা হয় আগেই ভরা, নয়তো সীমানা, তাই ${bnD(s.blk)} টি ঘর কেটে বাদ গেল আর কোনো নতুন ঘর ভরল না। X ${K} আর X ${K1} সমান, তাই অ্যালগরিদম শেষ। সবুজ অংশটাই ভরা হোল।`
+      :`ধাপ ${K}। প্রথমে ডাইলেশন: ক্রস আকারের B-কে X ${K1}-এর প্রতিটা ভরা ঘরে একে একে বসানো হয়, ফলে ভরা অংশ উপরে, নিচে, ডানে, বামে এক ঘর ছড়ায়। তারপর A কমপ্লিমেন্টের সাথে ইন্টারসেকশন: `+(s.blk?`সীমানার উপর পড়া ${bnD(s.blk)} টি ঘর কেটে বাদ দেওয়া হলো, লাল রঙে। `:"এখনো কোনো ঘর সীমানায় পড়েনি, তাই কিছু বাদ যায়নি। ")+`নতুন ${bnD(s.add)} টি ঘর ভরল, হলুদ রঙে।`}}
+
+/* ---- connected components (slides 45–50): the lecture's 8×8 input, seed at row 5, column 3 ---- */
+const CC_A=[[0,0,0,0,0,0,1,1],[0,0,0,0,0,0,1,1],[0,1,1,1,1,0,0,0],[0,1,1,1,0,1,1,0],[0,1,1,1,1,1,0,0],[0,1,1,0,1,1,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]];
+const CC=(()=>{let X=CC_A.map(r=>r.map(()=>0));X[4][2]=1;const out=[{X}];
+  for(;;){const D=gDilate(X,SQ),N=AND(D,CC_A),add=cnt(N)-cnt(X);out.push({prev:X,D,X:N,add,dc:cnt(D),out:cnt(MINUS(D,CC_A))});if(!add)break;X=N}
+  return out})();
+function gridCC(M,X,cls){M.clear("on","a","c","c2","d","w","b");for(let r=0;r<8;r++)for(let c=0;c<8;c++){M.set(r,c,X[r][c]);const k=cls(r,c);if(k)k.split(" ").forEach(q=>M.cls(r,c,q))}}
+function ccReset(svg,_,k){_.K.el.style.opacity=0;_.AM.clear("b");$$(svg,"#cc-ld").textContent=k?`X${sub(k-1)} ⊕ B`:"X_{k−1} ⊕ B";$$(svg,"#cc-lx").textContent=`X${sub(k?k-1:0)}`}
+function ccSteps(s,k){const K=bnD(k),K1=bnD(k-1);
+  if(k===0)return[{k:0,fx:(svg,_)=>{ccReset(svg,_,0);gridCC(_.DM,s.X.map(r=>r.map(()=>0)),()=>"");gridCC(_.XM,s.X,(r,c)=>s.X[r][c]?"c c2":"");
+      $$(svg,"#cc-t").textContent="k = 0: X₀";$$(svg,"#cc-t2").textContent="seed 1 at row 5, column 3 (slide 46)"},
+    en:"Start. We take an eight by eight array of zeros, the same size as A. Only row five, column three gets the seed value 1, a point we know lies in the component. The structuring element B is a three by three square of ones.",
+    bn:"শুরু। A-এর সমান মাপের একটা আট বাই আট অ্যারে নিই, সব ঘর শূন্য। শুধু সারি পাঁচ, কলাম তিনে বীজ হিসেবে 1 বসানো হলো, যেটা আমরা জানি কম্পোনেন্টের ভেতরে আছে। B হলো তিন বাই তিন, সব 1।"}];
+  const last=!s.add,P=ones(s.prev);
+  const a={k:0,fx:(svg,_)=>{ccReset(svg,_,k);gridCC(_.XM,s.prev,(r,c)=>s.prev[r][c]?"c":"");gridCC(_.DM,s.prev,(r,c)=>s.prev[r][c]?"c":"");
+      $$(svg,"#cc-t").textContent=`k = ${k}a: dilation X${sub(k-1)} ⊕ B`;$$(svg,"#cc-t2").textContent="";
+      const ms=SPD(Math.max(250,Math.min(900,5000/P.length)));const L=[[SPD(500),()=>{}]];
+      P.forEach(([r,c],n)=>L.push([ms,()=>{_.K.el.style.opacity=1;_.K.at(r-1,c-1);$$(svg,"#cc-t2").textContent=`B centred on the 1 at row ${r+1}, column ${c+1} (${n+1} of ${P.length})`;
+        for(let i=r-1;i<=r+1;i++)for(let j=c-1;j<=c+1;j++){if(i<0||j<0||i>7||j>7||s.prev[i][j])continue;_.DM.set(i,j,1);_.DM.cls(i,j,"a")}}]));
+      L.push([SPD(900),()=>{_.K.el.style.opacity=0;$$(svg,"#cc-t2").textContent=`${s.dc} cells are 1 after dilation · 0 in A: ${s.out}`}]);return anim(L)},
+    en:`Step ${k}, part one: dilation. We place the three by three B on every 1 in X ${k-1}, one at a time. Every cell it covers becomes 1, ${s.dc} cells in total, shown in yellow. `+(s.out===1?"1 of these cells is 0 in A, so it will be removed in the next part.":s.out?`${s.out} of these cells are 0 in A, so they will be removed in the next part.`:"All of them are 1 in A."),
+    bn:`ধাপ ${K}, প্রথম ভাগ, ডাইলেশন। X ${K1}-এর প্রতিটা 1-এর উপর তিন বাই তিন B একে একে বসানো হয়। যে ঘরগুলো ঢাকা পড়ে, সব 1 হলো, মোট ${bnD(s.dc)} টি, হলুদ রঙে। `+(s.out?`এর মধ্যে ${bnD(s.out)} টি ঘর A-তে শূন্য, পরের ভাগে এগুলো বাদ যাবে।`:"এগুলোর সবই A-তে 1।")};
+  const b={k:0,fx:(svg,_)=>{ccReset(svg,_,k);gridCC(_.DM,s.D,(r,c)=>s.D[r][c]?"a":"");gridCC(_.XM,s.prev,(r,c)=>s.prev[r][c]?"c":"");
+      $$(svg,"#cc-t").textContent=`k = ${k}b: X${sub(k)} = (X${sub(k-1)} ⊕ B) ∩ A`;$$(svg,"#cc-t2").textContent="";
+      return anim([[SPD(900),()=>{for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(s.D[r][c]&&!CC_A[r][c]){_.DM.cls(r,c,"a",false);_.DM.cls(r,c,"d")}$$(svg,"#cc-t2").textContent=`red: 0 in A, removed (${s.out})`}],
+        [SPD(1300),()=>{$$(svg,"#cc-lx").textContent=`X${sub(k)}`;gridCC(_.XM,s.X,(r,c)=>s.X[r][c]?(s.prev[r][c]?"c":"c c2"):"");
+          $$(svg,"#cc-t2").textContent=last?`no new cells: X${sub(k)} = X${sub(k-1)} → stop`:`+${pl(s.add,"new cell")} (bright) · X${sub(k)} ≠ X${sub(k-1)} → continue`;
+          if(last)[[0,6],[0,7],[1,6],[1,7]].forEach(([r,c])=>_.AM.cls(r,c,"b"))}]])},
+    en:last?`Step ${k}, part two. Keeping only the cells that are 1 in both the yellow region and A adds no new cells. X ${k} equals X ${k-1}, so the algorithm stops. The green region is the connected component that contains the seed. The two by two block at the top right, shown in blue, is also 1 in A, but it is a separate component, so it is not captured.`
+      :`Step ${k}, part two: intersection with A. We keep a 1 only where both the yellow region and A are 1, so the red cells are dropped. ${s.add===1?"1 new cell is":s.add+" new cells are"} added in this step, shown in bright green. X ${k} is not equal to X ${k-1}, so we continue.`,
+    bn:last?`ধাপ ${K}, দ্বিতীয় ভাগ। হলুদ অংশ আর A দুটোতেই যেখানে 1, শুধু সেগুলো রাখলে নতুন কোনো ঘর যোগ হয় না। X ${K} আর X ${K1} সমান, তাই অ্যালগরিদম থামলো। সবুজ অংশটাই বীজের কানেক্টেড কম্পোনেন্ট। উপরে ডানের দুই বাই দুই অংশটা, নীল রঙে, A-তে 1 হলেও আলাদা কম্পোনেন্ট, তাই ধরা পড়েনি।`
+      :`ধাপ ${K}, দ্বিতীয় ভাগ, ইন্টারসেকশন। হলুদ অংশ আর A, দুটোতেই যেখানে 1, শুধু সেখানে 1 রাখা হলো, তাই লাল ঘরগুলো বাদ গেল। এই ধাপে ${bnD(s.add)} টি নতুন ঘর যোগ হলো, উজ্জ্বল সবুজ রঙে। X ${K} আর X ${K1} এক নয়, তাই চলবে।`};
+  return[a,b]}
+
+/* ---- thinning and thickening (slides 54–64): the slide 55 image, each SE repeated until it changes nothing ---- */
+const TSTR=["0 0 0 X 1 X 1 1 1","0 X 1 0 1 1 0 X 1","1 1 X 1 1 0 X 0 0","1 1 1 X 1 X 0 0 0","X 1 1 0 1 1 0 0 X","X 0 0 1 1 0 1 1 X","1 X 0 1 1 0 1 X 0","0 0 X 0 1 1 X 1 1"].map(s=>{const v=s.split(" ");return[v.slice(0,3),v.slice(3,6),v.slice(6,9)]});
+const TH=TSTR.map(t=>t.map(r=>r.map(v=>v==="X"?"X":+v)));
+const TK=TH.map(t=>t.map((r,i)=>r.map((v,j)=>i===1&&j===1?0:v)));
+const TA=[[0,0,0,0,0,0,1,1],[1,0,0,0,0,0,1,1],[1,1,1,1,1,0,0,0],[1,1,1,1,0,1,1,0],[1,1,1,1,1,1,0,0],[1,1,1,0,1,1,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]];
+function ttRun(SE,val){let img=TA.map(r=>r.slice()),total=0;const out=[];
+  for(let s=0;s<8;s++)for(let pass=1;;pass++){const h=hitTemplate(img,SE[s]),M=ones(h).filter(([i,j])=>img[i][j]!==val);const after=img.map(r=>r.slice());M.forEach(([i,j])=>after[i][j]=val);total+=M.length;
+    out.push({s,pass,before:img,after,M,total});img=after;if(!M.length)break}
+  out[out.length-1].last=true;return out}
+const TT={thin:ttRun(TH,0),thick:ttRun(TK,1)};
+function paintT(M,img,mark){for(let r=0;r<8;r++)for(let c=0;c<8;c++){M.set(r,c,img[r][c]);["w","a","c","d"].forEach(k=>M.cls(r,c,k,false));const k=mark&&mark[r*8+c];if(k)M.cls(r,c,k);else if(img[r][c])M.cls(r,c,"w")}}
+function ttPanel(svg,_,mode,s,done){const SE=mode==="thin"?TH:TK,B=SE[Math.min(s,7)];for(let a=0;a<3;a++)for(let b=0;b<3;b++){_.cur.set(a,b,B[a][b]);_.cur.cls(a,b,"b",B[a][b]===1);_.cur.cls(a,b,"k",B[a][b]===0)}
+  _.F.set(B);$$(svg,"#th-lb").textContent=`B${Math.min(s,7)+1} (${mode==="thin"?"thinning":"thickening"})`;
+  _.strip.forEach((t,n)=>{t.classList.toggle("am",n===s&&!done);t.classList.toggle("dim",n<s||done)})}
+function ttStart(mode){const thin=mode==="thin";return{scene:"run",k:0,fx:(svg,_)=>{_.F.hide();paintT(_.M,TA);ttPanel(svg,_,mode,0,false);
+    $$(svg,"#th-t").textContent=thin?"Thinning: start":"Thickening: start";$$(svg,"#th-pos").textContent="input A (slide 55), 8 × 8";$$(svg,"#th-n").textContent=""},
+  en:thin?"Thinning, step by step. The input A is the eight by eight image from the slides. Each structuring element, B1 to B8, is placed over every pixel of the image, shown by the yellow frame. X means don't care. Where an element matches completely, the centre pixel becomes 0. Each element is applied again and again until it changes nothing, and then we move on to the next one."
+    :"Thickening, step by step, on the same image A. In B1 to B8 the centre cell is now 0, and where an element matches completely, the centre pixel becomes 1. Everything else works the same way as thinning: each element scans every pixel, and is repeated until it changes nothing.",
+  bn:thin?"থিনিং, ধাপে ধাপে। ইনপুট A হলো স্লাইডের আট বাই আট ইমেজ। প্রতিটা SE, B1 থেকে B8, ইমেজের প্রতিটা পিক্সেলের উপর বসিয়ে দেখা হবে, হলুদ ফ্রেমে। X মানে যেকোনো মান। পুরোপুরি মিললে মাঝের পিক্সেল 0 হবে। একটা SE বারবার লাগানো হয় যতক্ষণ না আর কিছু বদলায়, তারপর পরের SE।"
+    :"থিকেনিং, ধাপে ধাপে, একই ইমেজ A-তে। এবার B1 থেকে B8-এর মাঝের ঘর 0, আর পুরোপুরি মিললে মাঝের পিক্সেল 1 হয়। বাকি নিয়ম থিনিংয়ের মতো: প্রতিটা SE প্রতিটা পিক্সেল স্ক্যান করে, আর বারবার লাগে যতক্ষণ না আর কিছু বদলায়।"}}
+function ttStep(o,mode){const thin=mode==="thin",n=o.s+1,m=o.M.length,p=o.pass,first=n===1&&p===1,v=thin?0:1,hit=new Set(o.M.map(([i,j])=>i*8+j));
+  const endEn=o.last?` All eight elements have been applied, and ${o.total} pixels were changed to ${v} in total. This is the ${thin?"thinned":"thickened"} image.`:` Move on to B${n+1}.`;
+  const endBn=o.last?` আটটা SE-ই লাগানো হলো, মোট ${bnD(o.total)} টি পিক্সেল ${v} হয়েছে। এটাই ${thin?"থিন করা":"থিক করা"} ইমেজ।`:` এবার B${n+1}।`;
+  const col=thin?{en:"red",bn:"লাল"}:{en:"green",bn:"সবুজ"};
+  return{scene:"run",k:0,fx:(svg,_)=>{_.F.hide();paintT(_.M,o.before);ttPanel(svg,_,mode,o.s,false);
+      $$(svg,"#th-t").textContent=`${thin?"Thinning":"Thickening"} · B${n} · pass ${p}`;$$(svg,"#th-pos").textContent="";$$(svg,"#th-n").textContent=`pixels changed so far: ${o.total-m}`;
+      const mark={},L=[[SPD(500),()=>{}]],ms=SPD(85);
+      for(let r=0;r<8;r++)for(let c=0;c<8;c++){const h=hit.has(r*8+c);L.push([ms,()=>{_.F.at(r,c);_.F.hit(h);$$(svg,"#th-pos").textContent=`row ${r+1}, column ${c+1}`+(h?": complete match!":"");if(h){mark[r*8+c]="a";paintT(_.M,o.before,mark)}}]);if(h)L.push([SPD(650),()=>{}])}
+      L.push([SPD(500),()=>{_.F.hide();$$(svg,"#th-pos").textContent=m?`${m} complete match${m>1?"es":""} (yellow)`:"no complete match: no change"}]);
+      if(m)L.push([SPD(1000),()=>{const mk={};o.M.forEach(([i,j])=>mk[i*8+j]=thin?"d":"c");paintT(_.M,o.after,mk);$$(svg,"#th-pos").textContent=`centre pixels set to ${v} (${col.en})`;$$(svg,"#th-n").textContent=`pixels changed so far: ${o.total}`}]);
+      if(o.last)L.push([SPD(600),()=>ttPanel(svg,_,mode,8,true)]);
+      return anim(L)},
+    en:m?(first?`B${n}, pass ${p}. The yellow frame places B${n} on every pixel, row by row, using pixel replication at the borders. It finds ${m} complete match${m>1?"es":""}, marked in yellow. The centre pixel of each match becomes ${v}, shown in ${col.en}. Then B${n} is applied again to the new image.`
+        :`B${n}, pass ${p}. The scan finds ${m} complete match${m>1?"es":""}. ${m>1?"Their centre pixels become":"Its centre pixel becomes"} ${v}, shown in ${col.en}, so B${n} is applied again.`)
+      :(p===1?`B${n}. The scan finds no complete match anywhere, so nothing changes.`:`B${n}, pass ${p}. No more matches, so B${n} changes nothing now and is finished.`)+endEn,
+    bn:m?(first?`B${n}, পাস ${bnD(p)}। হলুদ ফ্রেম B${n}-কে বাঁ উপর থেকে সারি ধরে প্রতিটা পিক্সেলের উপর বসায়, কিনারায় পিক্সেল রেপ্লিকেশন। মোট ${bnD(m)} টি জায়গায় পুরোপুরি মিলেছে, হলুদ রঙে। প্রতিটার মাঝের পিক্সেল ${v} হলো, ${col.bn} রঙে। তারপর নতুন ইমেজে B${n} আবার লাগানো হবে।`
+        :`B${n}, পাস ${bnD(p)}। স্ক্যানে ${bnD(m)} টি পুরো মিল পাওয়া গেল। মাঝের পিক্সেল ${v} হলো, ${col.bn} রঙে, তাই B${n} আবার লাগানো হবে।`)
+      :(p===1?`B${n}। ইমেজের কোথাও পুরো মিল নেই, তাই কিছু বদলালো না।`:`B${n}, পাস ${bnD(p)}। আর কোনো মিল নেই, তাই B${n} শেষ।`)+endBn}}
 lecture({id:"l12",no:"12",title:{en:"Morphological Image Processing",bn:"মরফোলজিক্যাল ইমেজ প্রসেসিং"},book:{en:"Ch. 9 · Morphological Image Processing",bn:"চ্যাপ্টার ৯ · মরফোলজিক্যাল ইমেজ প্রসেসিং"},
 chapters:[
 /* 1 */
@@ -155,7 +272,9 @@ points:[{en:"<b>A ⊛ B = (A ⊖ B₁) ∩ (Aᶜ ⊖ B₂)</b>; B₁ for foregro
 /* 7 */
 {id:"boundary",slides:"38–43",title:{en:"Boundary extraction and hole filling",bn:"বাউন্ডারি এক্সট্র্যাকশন ও হোল ফিলিং"},
 svg:`<g data-scene="bd"><g data-s="0"><text class="mono am lg" x="40" y="44">β(A) = A − (A ⊖ B)</text><g id="bd-a"></g><g id="bd-e"></g><g id="bd-b"></g></g></g>
-<g data-scene="hf"><g data-s="0"><text class="mono am lg" x="40" y="44">X_k = (X_{k−1} ⊕ B) ∩ Aᶜ</text><g id="hf-a"></g><text id="hf-t" class="mono" x="460" y="200"></text><text class="sm dim" x="460" y="240">B = 3 × 3 cross · start X₀ inside the hole</text><text class="sm dim" x="460" y="266">stop when X_k = X_{k−1}; result = X_k ∪ A</text></g></g>`,
+<g data-scene="hf"><g data-s="0"><text class="mono am lg" x="40" y="44">X_k = (X_{k−1} ⊕ B) ∩ Aᶜ</text><g id="hf-a"></g><g id="hf-f"></g>
+  <text id="hf-t" class="mono am lg" x="440" y="100"></text><text id="hf-t2" class="sm" x="440" y="130"></text><g id="hf-l"></g><g id="hf-b"></g>
+  <text class="sm dim" x="440" y="410">stop when X_k = X_{k−1}; result = X_k ∪ A</text></g></g>`,
 init(svg,_){const A=parse(`0 0 0 0 0 0 0 0
 0 1 1 1 1 1 0 0
 0 1 1 1 1 1 1 0
@@ -165,76 +284,53 @@ init(svg,_){const A=parse(`0 0 0 0 0 0 0 0
 0 0 0 1 1 1 0 0
 0 0 0 0 0 0 0 0`);const E=gErode(A,SQ),B=MINUS(A,E);
   [["A",A,"#bd-a",30],["A ⊖ B",E,"#bd-e",290],["boundary",B,"#bd-b",550]].forEach(([l,X,id,x])=>{const m=mat($$(svg,id),{x,y:110,cs:28,data:X,notext:1,label:l});showBin(m,X,l==="boundary"?"a":"w")});
-  const H=parse(`0 0 0 0 0 0 0 0 0
-0 0 1 1 1 1 0 0 0
-0 1 1 0 0 1 1 0 0
-0 1 0 0 0 0 1 0 0
-0 1 0 0 0 0 1 1 0
-0 1 1 0 0 0 0 1 0
-0 0 1 1 0 0 1 1 0
-0 0 0 1 1 1 1 0 0
-0 0 0 0 0 0 0 0 0`);_.H=H;_.HM=mat($$(svg,"#hf-a"),{x:40,y:80,cs:36,data:H,notext:1});showBin(_.HM,H,"on");
-  const X=[H.map(r=>r.map(()=>0))];X[0][4][4]=1;while(true){const n=AND(gDilate(X[X.length-1],CR),NOT(H));if(same(n,X[X.length-1]))break;X.push(n)}_.X=X},
+  _.HM=mat($$(svg,"#hf-a"),{x:40,y:80,cs:30,data:HF_A,notext:1});_.F=seFrame($$(svg,"#hf-f"),_.HM,CR,false);
+  legend($$(svg,"#hf-l"),440,170,[["on","A (the boundary)"],["c","filled in earlier steps"],["a","new in this step"],["d","cut away by ∩ Aᶜ"]]);
+  const b=mat($$(svg,"#hf-b"),{x:440,y:320,cs:22,fs:11,data:CR,label:""});CR.forEach((r,i)=>r.forEach((v,j)=>b.cls(i,j,v?"b":"k")));txt($$(svg,"#hf-b"),520,348,"B: 3 × 3 cross","sm dim")},
 steps:[
  {scene:"bd",k:0,en:"The boundary of a set A is obtained by eroding A with a structuring element B, then subtracting the result from A. With a 3 by 3 square of 1s, the boundary is one pixel thick.",
    bn:"একটি সেট A-এর বাউন্ডারি পাওয়া যায় স্ট্রাকচারিং এলিমেন্ট B দিয়ে A-কে ইরোড করে, তারপর ফলাফলটি A থেকে বিয়োগ করে। ১ দিয়ে ভরা ৩ বাই ৩ বর্গ ব্যবহার করলে বাউন্ডারি এক পিক্সেল মোটা হয়।"},
- {scene:"hf",k:0,fx:(svg,_)=>{const L=_.X.map((x,k)=>[700,()=>{_.HM.clear("a");x.forEach((row,r)=>row.forEach((v,c)=>v&&_.HM.cls(r,c,"a")));$$(svg,"#hf-t").textContent=`X${k}: ${x.flat().filter(Boolean).length} pixels`}]);
-   L.push([900,()=>$$(svg,"#hf-t").textContent=`converged after ${_.X.length-1} steps → fill = X ∪ A`]);L.reset=()=>_.HM.clear("a");return seq(L,true,2000)},
-   en:"Hole filling starts from a point inside the hole, X zero. Each step dilates the current set and intersects it with the complement of A, so the growth stays inside the hole and cannot cross the boundary. When nothing changes, the union of X and A is the filled region.",
-   bn:"হোল ফিলিং শুরু হয় গর্তের ভেতরের একটি বিন্দু X শূন্য থেকে। প্রতিটি ধাপে বর্তমান সেটকে ডাইলেট করে A-এর কমপ্লিমেন্টের সাথে ইন্টারসেক্ট করা হয়, ফলে বৃদ্ধি গর্তের ভেতরেই থাকে, বাউন্ডারি পার হতে পারে না। যখন আর কিছু বদলায় না, X ও A-এর ইউনিয়নই ভরাট অঞ্চল।"}
+ ...HF.map((s,k)=>hfStep(s,k)),
+ {scene:"hf",k:0,fx:(svg,_)=>{_.F.hide();const X=HF[HF.length-1].X;paintHF(_.HM,X,null,true);$$(svg,"#hf-t").textContent="result = X_k ∪ A";$$(svg,"#hf-t2").textContent="the filled hole and its boundary"},
+   en:"The final answer is the union of X and A. The filled hole and its boundary together make one solid region, shown in white.",
+   bn:"শেষ ফলাফল হলো X আর A-এর ইউনিয়ন। ভরা হোল আর তার সীমানা মিলে একটা নিরেট অঞ্চল তৈরি হলো, সাদা রঙে দেখানো।"}
 ],
-points:[{en:"<b>β(A) = A − (A ⊖ B)</b>.",bn:"<b>β(A) = A − (A ⊖ B)</b>।"},{en:"Hole filling: <b>X_k = (X_{k−1} ⊕ B) ∩ Aᶜ</b> until stable; result X_k ∪ A.",bn:"হোল ফিলিং: স্থির না হওয়া পর্যন্ত <b>X_k = (X_{k−1} ⊕ B) ∩ Aᶜ</b>; ফলাফল X_k ∪ A।"}]},
+points:[{en:"<b>β(A) = A − (A ⊖ B)</b>.",bn:"<b>β(A) = A − (A ⊖ B)</b>।"},{en:"Hole filling: <b>X_k = (X_{k−1} ⊕ B) ∩ Aᶜ</b> until stable; result X_k ∪ A.",bn:"হোল ফিলিং: স্থির না হওয়া পর্যন্ত <b>X_k = (X_{k−1} ⊕ B) ∩ Aᶜ</b>; ফলাফল X_k ∪ A।"},{en:"Dilating with the cross spreads the filled region one cell up, down, left and right; intersecting with Aᶜ stops it at the boundary.",bn:"ক্রস দিয়ে ডাইলেশন ভরা অংশকে উপরে, নিচে, ডানে, বামে এক ঘর ছড়ায়; Aᶜ-এর সাথে ইন্টারসেকশন সীমানায় থামিয়ে দেয়।"}]},
 /* 8 */
 {id:"components",slides:"44–51",title:{en:"Extraction of connected components",bn:"কানেক্টেড কম্পোনেন্ট এক্সট্র্যাকশন"},
-svg:`<text class="mono am lg" x="40" y="44">X_k = (X_{k−1} ⊕ B) ∩ A</text><g id="cc-a"></g><g id="cc-x"></g><text id="cc-t" class="mono" x="460" y="380"></text><text class="sm dim" x="460" y="410">B = 3 × 3 square of 1s</text>`,
-init(svg,_){const A=parse(`0 0 0 0 0 0 1 1
-0 0 0 0 0 0 1 1
-0 1 1 1 1 0 0 0
-0 1 1 1 0 1 1 0
-0 1 1 1 1 1 0 0
-0 1 1 0 1 1 0 0
-0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0`);_.A=A;const m=mat($$(svg,"#cc-a"),{x:40,y:80,cs:40,data:A,label:"input A"});showBin(m,A,"on");
-  _.XM=mat($$(svg,"#cc-x"),{x:460,y:80,cs:34,data:A.map(r=>r.map(()=>0)),label:"X_k"});
-  const X=[A.map(r=>r.map(()=>0))];X[0][4][2]=1;while(true){const n=AND(gDilate(X[X.length-1],SQ),A);if(same(n,X[X.length-1]))break;X.push(n)}_.X=X},
-steps:[
- {k:0,fx:(svg,_)=>{const L=_.X.map((x,k)=>[900,()=>{for(let r=0;r<8;r++)for(let c=0;c<8;c++){_.XM.set(r,c,x[r][c]);_.XM.cls(r,c,"a",!!x[r][c])}$$(svg,"#cc-t").textContent=`k = ${k}: ${x.flat().filter(Boolean).length} pixels`}]);
-   L.push([1000,()=>$$(svg,"#cc-t").textContent=`stable at k = ${_.X.length-1}: one connected component`]);L.reset=()=>{};return seq(L,true,2200)},
-   en:"To extract a connected component, start with one known point of it, X zero, here inside the large object. Each step dilates X with a 3 by 3 square and intersects the result with A, so growth only follows pixels of A. Repeat until X stops changing. The result is the whole component containing the starting point. The separate block at the top right is not included.",
-   bn:"একটি কানেক্টেড কম্পোনেন্ট বের করতে তার একটি জানা বিন্দু X শূন্য দিয়ে শুরু করো, এখানে বড় বস্তুটির ভেতরে। প্রতিটি ধাপে X-কে ৩ বাই ৩ বর্গ দিয়ে ডাইলেট করে A-এর সাথে ইন্টারসেক্ট করা হয়, ফলে বৃদ্ধি শুধু A-এর পিক্সেল ধরে এগোয়। X বদলানো বন্ধ না হওয়া পর্যন্ত চালিয়ে যাও। ফলাফল হলো শুরুর বিন্দুসহ পুরো কম্পোনেন্ট। উপরে ডানের আলাদা ব্লকটি এতে আসে না।"}
-],
-points:[{en:"<b>X_k = (X_{k−1} ⊕ B) ∩ A</b>, starting from a point in the component; stop when X_k = X_{k−1}.",bn:"<b>X_k = (X_{k−1} ⊕ B) ∩ A</b>, কম্পোনেন্টের একটি বিন্দু থেকে শুরু; X_k = X_{k−1} হলে থামো।"}]},
+svg:`<text class="mono am lg" x="30" y="44">X_k = (X_{k−1} ⊕ B) ∩ A</text><g id="cc-a"></g><g id="cc-d"></g><g id="cc-x"></g><g id="cc-k"></g>
+<text id="cc-ld" class="dim c sm" x="402" y="90"></text><text id="cc-lx" class="dim c sm" x="662" y="90"></text><g id="cc-b"></g>
+<text id="cc-t" class="mono am" x="300" y="372"></text><text id="cc-t2" class="sm" x="300" y="402"></text>`,
+init(svg,_){const Z=CC_A.map(r=>r.map(()=>0));
+  const a=mat($$(svg,"#cc-a"),{x:30,y:100,cs:28,fs:12,data:CC_A,label:"input A"});showBin(a,CC_A,"on");_.AM=a;
+  _.DM=mat($$(svg,"#cc-d"),{x:290,y:100,cs:28,fs:12,data:Z});_.XM=mat($$(svg,"#cc-x"),{x:550,y:100,cs:28,fs:12,data:Z});
+  _.K=kbox($$(svg,"#cc-k"),_.DM,3);_.K.el.style.opacity=0;
+  const b=mat($$(svg,"#cc-b"),{x:40,y:360,cs:20,fs:10,data:SQ,label:"B (3 × 3)"});SQ.forEach((r,i)=>r.forEach((v,j)=>b.cls(i,j,"b")))},
+steps:CC.flatMap((s,k)=>ccSteps(s,k)),
+points:[{en:"<b>X_k = (X_{k−1} ⊕ B) ∩ A</b>, starting from a point in the component; stop when X_k = X_{k−1}.",bn:"<b>X_k = (X_{k−1} ⊕ B) ∩ A</b>, কম্পোনেন্টের একটি বিন্দু থেকে শুরু; X_k = X_{k−1} হলে থামো।"},{en:"Dilation places the 3 × 3 square on every 1 of X_{k−1}; the intersection keeps only cells that are 1 in A.",bn:"ডাইলেশনে X_{k−1}-এর প্রতিটা 1-এর উপর ৩ × ৩ বর্গ বসানো হয়; ইন্টারসেকশন শুধু A-তে 1 থাকা ঘরগুলো রাখে।"}]},
 /* 9 */
 {id:"thinning",slides:"52–64",title:{en:"Thinning and thickening",bn:"থিনিং ও থিকেনিং"},
 svg:`<g data-scene="se"><g data-s="0"><text class="mono am lg" x="40" y="44">A ⊗ B = A − (A ⊛ B)</text><g id="th-s"></g><text class="sm dim" x="40" y="400">X = don't care · if the template matches completely, the centre pixel becomes 0</text></g></g>
-<g data-scene="run"><g data-s="0"><g id="th-a"></g><g id="th-k"></g><text id="th-t" class="mono am lg" x="440" y="140"></text><text id="th-t2" class="sm" x="440" y="176"></text><g id="th-cur"></g></g></g>
+<g data-scene="run"><g data-s="0"><g id="th-a"></g><g id="th-f"></g><text id="th-t" class="mono am lg" x="460" y="64"></text><text id="th-t2" class="sm dim" x="460" y="92">borders: pixel replication · X = don't care</text>
+  <g id="th-st"></g><g id="th-cur"></g><text id="th-lb" class="dim c sm" x="580" y="176"></text><text id="th-pos" class="sm" x="460" y="340"></text><text id="th-n" class="sm dim" x="460" y="370"></text></g></g>
 <g data-scene="thick"><g data-s="0"><text class="mono am lg" x="40" y="44">A ⊙ B = A ∪ (A ⊛ B)</text><g id="tk-s"></g>
   <text class="sm" x="40" y="330">Thickening is the morphological dual of thinning: a complete match sets the centre to 1.</text><text class="sm dim" x="40" y="360">It grows selected foreground regions, like dilation or closing, e.g. to approximate the convex hull.</text></g></g>`,
-init(svg,_){const T=["0 0 0 X 1 X 1 1 1","0 X 1 0 1 1 0 X 1","1 1 X 1 1 0 X 0 0","1 1 1 X 1 X 0 0 0","X 1 1 0 1 1 0 0 X","X 0 0 1 1 0 1 1 X","1 X 0 1 1 0 1 X 0","0 0 X 0 1 1 X 1 1"].map(s=>{const v=s.split(" ");return[v.slice(0,3),v.slice(3,6),v.slice(6,9)]});_.T=T;
-  const sh=(g,list,thick)=>list.forEach((t,i)=>{const x=40+(i%4)*186,y=90+Math.floor(i/4)*150;const m=mat(g,{x,y,cs:34,fs:13,data:thick?t.map((r,a)=>r.map((v,b)=>a===1&&b===1?"0":v)):t,label:`B${i+1}`});t.forEach((r,a)=>r.forEach((v,b)=>{if(v==="1"&&!(thick&&a===1&&b===1))m.cls(a,b,"b");if(v==="0"||(thick&&a===1&&b===1))m.cls(a,b,"k")}))});
-  sh($$(svg,"#th-s"),T,0);sh($$(svg,"#tk-s"),T.slice(0,4),1);
-  const A=parse(`0 0 0 0 0 0 1 1
-1 0 0 0 0 0 1 1
-1 1 1 1 1 0 0 0
-1 1 1 1 0 1 1 0
-1 1 1 1 1 1 0 0
-1 1 1 0 1 1 0 0
-0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0`);_.A=A;_.M=mat($$(svg,"#th-a"),{x:40,y:70,cs:40,data:A,label:"A"});
-  let cur=A.map(r=>r.slice());_.steps=[{A:cur,ch:[]}];T.forEach(t=>{const h=hitTemplate(cur,t);const ch=[];h.forEach((r,i)=>r.forEach((v,j)=>{if(v&&cur[i][j])ch.push([i,j])}));const n=cur.map(r=>r.slice());ch.forEach(([i,j])=>n[i][j]=0);cur=n;_.steps.push({A:cur,ch})});
-  _.cur=mat($$(svg,"#th-cur"),{x:560,y:230,cs:36,fs:13,data:T[0]});_.show=k=>{const s=_.steps[k];for(let r=0;r<8;r++)for(let c=0;c<8;c++){_.M.set(r,c,s.A[r][c]);_.M.cls(r,c,"w",!!s.A[r][c]);_.M.cls(r,c,"d",false)}s.ch.forEach(([r,c])=>_.M.cls(r,c,"d"))}},
+init(svg,_){const sh=(g,list,thick)=>list.forEach((t,i)=>{const x=40+(i%4)*186,y=90+Math.floor(i/4)*150;const m=mat(g,{x,y,cs:34,fs:13,data:thick?t.map((r,a)=>r.map((v,b)=>a===1&&b===1?"0":v)):t,label:`B${i+1}`});t.forEach((r,a)=>r.forEach((v,b)=>{if(v==="1"&&!(thick&&a===1&&b===1))m.cls(a,b,"b");if(v==="0"||(thick&&a===1&&b===1))m.cls(a,b,"k")}))});
+  sh($$(svg,"#th-s"),TSTR,0);sh($$(svg,"#tk-s"),TSTR.slice(0,4),1);
+  _.M=mat($$(svg,"#th-a"),{x:60,y:70,cs:40,data:TA,label:"A"});_.F=seFrame($$(svg,"#th-f"),_.M,TH[0],true);
+  _.cur=mat($$(svg,"#th-cur"),{x:520,y:190,cs:40,fs:14,data:TH[0]});
+  _.strip=[];for(let n=0;n<8;n++)_.strip.push(txt($$(svg,"#th-st"),460+n*40,132,"B"+(n+1),"mono sm"))},
 steps:[
  {scene:"se",k:0,en:"Thinning removes selected foreground pixels from a binary image, somewhat like erosion or opening. It is especially useful for skeletonization, and for tidying up edge detector output by reducing lines to single-pixel thickness. Thinning A by B is A minus the hit-or-miss transform of A by B. A sequence of eight structuring elements is used, B1 to B8, where X means don't care.",
    bn:"থিনিং বাইনারি ইমেজ থেকে বাছাই করা ফোরগ্রাউন্ড পিক্সেল সরায়, অনেকটা ইরোশন বা ওপেনিংয়ের মতো। এটি বিশেষ করে স্কেলেটনাইজেশনে কাজে লাগে, আর এজ ডিটেক্টরের আউটপুটে রেখাগুলোকে এক পিক্সেল মোটা করে পরিষ্কার করতে। B দিয়ে A-এর থিনিং হলো A বিয়োগ B দিয়ে A-এর হিট-অর-মিস ট্রান্সফর্ম। আটটি স্ট্রাকচারিং এলিমেন্টের একটি ক্রম ব্যবহার হয়, B1 থেকে B8, যেখানে X মানে যেকোনো মান।"},
- {scene:"run",k:0,fx:(svg,_)=>{const L=[[900,()=>{_.show(0);$$(svg,"#th-t").textContent="start: A";$$(svg,"#th-t2").textContent="borders handled by pixel replication"}]];
-   _.T.forEach((t,i)=>L.push([1700,()=>{_.show(i+1);for(let a=0;a<3;a++)for(let b=0;b<3;b++){_.cur.set(a,b,t[a][b]);_.cur.cls(a,b,"b",t[a][b]==="1");_.cur.cls(a,b,"k",t[a][b]==="0")}
-     const n=_.steps[i+1].ch.length;$$(svg,"#th-t").textContent=`B${i+1}`;$$(svg,"#th-t2").textContent=n?`${n} pixel${n>1?"s":""} removed (red)`:"no change"}]));return seq(L,true,3000)},
-   en:"Apply B1 to the whole image: wherever the template matches completely, the centre pixel is set to 0. Then apply B2 to the result, then B3, and so on through B8. Borders are handled by pixel replication. The red pixels are the ones removed at each step. Repeating the whole cycle until nothing changes gives the thinned shape.",
-   bn:"পুরো ইমেজে B1 প্রয়োগ করো: যেখানে টেমপ্লেট পুরোপুরি মিলে যায়, সেখানে মাঝের পিক্সেল ০ হয়। তারপর ফলাফলে B2, তারপর B3, এভাবে B8 পর্যন্ত। কিনারা সামলানো হয় পিক্সেল রেপ্লিকেশন দিয়ে। লাল পিক্সেলগুলো প্রতিটি ধাপে সরানো পিক্সেল। কিছু না বদলানো পর্যন্ত পুরো চক্রটি পুনরাবৃত্তি করলে থিন করা আকৃতি পাওয়া যায়।"},
+ ttStart("thin"),
+ ...TT.thin.map(s=>ttStep(s,"thin")),
  {scene:"thick",k:0,en:"Thickening is the dual of thinning. Thickening A by B is A union the hit-or-miss transform of A by B: when a template matches completely, the centre pixel becomes 1. It grows selected foreground regions, somewhat like dilation or closing, and can be used to find an approximate convex hull. Like thinning, it is applied to binary images and produces a binary image.",
-   bn:"থিকেনিং হলো থিনিংয়ের দ্বৈত। B দিয়ে A-এর থিকেনিং হলো A ইউনিয়ন B দিয়ে A-এর হিট-অর-মিস ট্রান্সফর্ম: টেমপ্লেট পুরোপুরি মিললে মাঝের পিক্সেল ১ হয়। এটি বাছাই করা ফোরগ্রাউন্ড অঞ্চলকে বড় করে, অনেকটা ডাইলেশন বা ক্লোজিংয়ের মতো, এবং আনুমানিক কনভেক্স হাল খুঁজতে ব্যবহার করা যায়। থিনিংয়ের মতোই এটি বাইনারি ইমেজে প্রয়োগ হয় এবং বাইনারি ইমেজ দেয়।"}
+   bn:"থিকেনিং হলো থিনিংয়ের দ্বৈত। B দিয়ে A-এর থিকেনিং হলো A ইউনিয়ন B দিয়ে A-এর হিট-অর-মিস ট্রান্সফর্ম: টেমপ্লেট পুরোপুরি মিললে মাঝের পিক্সেল ১ হয়। এটি বাছাই করা ফোরগ্রাউন্ড অঞ্চলকে বড় করে, অনেকটা ডাইলেশন বা ক্লোজিংয়ের মতো, এবং আনুমানিক কনভেক্স হাল খুঁজতে ব্যবহার করা যায়। থিনিংয়ের মতোই এটি বাইনারি ইমেজে প্রয়োগ হয় এবং বাইনারি ইমেজ দেয়।"},
+ ttStart("thick"),
+ ...TT.thick.map(s=>ttStep(s,"thick"))
 ],
-points:[{en:"<b>Thinning A ⊗ B = A − (A ⊛ B)</b>, applied with B1…B8 in turn; used for skeletons.",bn:"<b>থিনিং A ⊗ B = A − (A ⊛ B)</b>, B1…B8 পরপর প্রয়োগ; স্কেলেটনে ব্যবহৃত।"},{en:"<b>Thickening A ⊙ B = A ∪ (A ⊛ B)</b>: the dual; grows regions (approximate convex hull).",bn:"<b>থিকেনিং A ⊙ B = A ∪ (A ⊛ B)</b>: দ্বৈত; অঞ্চল বড় করে (আনুমানিক কনভেক্স হাল)।"}]}
+points:[{en:"<b>Thinning A ⊗ B = A − (A ⊛ B)</b>, applied with B1…B8 in turn, each one repeated until it changes nothing; used for skeletons.",bn:"<b>থিনিং A ⊗ B = A − (A ⊛ B)</b>, B1…B8 পরপর প্রয়োগ, প্রতিটা বারবার যতক্ষণ না আর কিছু বদলায়; স্কেলেটনে ব্যবহৃত।"},{en:"<b>Thickening A ⊙ B = A ∪ (A ⊛ B)</b>: the dual; grows regions (approximate convex hull).",bn:"<b>থিকেনিং A ⊙ B = A ∪ (A ⊛ B)</b>: দ্বৈত; অঞ্চল বড় করে (আনুমানিক কনভেক্স হাল)।"}]}
 ],
 quiz:[
  {q:{en:"Erosion A ⊖ B keeps the points z where…",bn:"ইরোশন A ⊖ B সেই বিন্দু z রাখে যেখানে…"},o:[{en:"(B)z touches A",bn:"(B)z A-কে ছোঁয়"},{en:"(B)z is contained in A",bn:"(B)z পুরোপুরি A-এর ভেতরে"},{en:"(B)z is outside A",bn:"(B)z A-এর বাইরে"},{en:"B is reflected",bn:"B প্রতিফলিত"}],a:1,w:{en:"The SE must fit completely inside the object.",bn:"SE পুরোপুরি বস্তুর ভেতরে এঁটে যেতে হবে।"}},
