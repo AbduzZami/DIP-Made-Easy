@@ -163,3 +163,19 @@ function land(w,h,mode="rgb"){return rgbURL(w,h,(x,y)=>{const c=landRGB(x,y),l=l
 function img2(p,x,y,w,h,label){const g=el(p,"g");const im=el(g,"image",{x,y,width:w,height:h,preserveAspectRatio:"none"});el(g,"rect",{x,y,width:w,height:h,class:"frame"});
   const lb=label!=null?txt(g,x+w/2,y+h+20,label,"dim c sm"):null;return{g,el:im,lb,src(u){im.setAttribute("href",u)},show(I,n){im.setAttribute("href",toURL(I,n))}}}
 const fmt2=v=>(Math.round(v*100)/100).toString();
+
+/* ---------- step-by-step animation helpers (shared by the lectures) ---------- */
+/* SPD scales a duration by the chosen speed; anim runs a timed list once and holds the narration until it has finished */
+const SPD=ms=>ms/(S.rate||1);
+function anim(list){let t=0;list.forEach(x=>t+=x[0]);S.hold=Date.now()+t+700;return seq(list,false)}
+/* a kernel frame drawn over matrix M: weight K[i][j] shown in each cell's corner, at(r,c) puts its top-left cell on M(r,c) */
+function kframe(p,M,K,o){o=o||{};const cs=M.cs,x0=M.cells[0][0].x,y0=M.cells[0][0].y,R=K.length,C=K[0].length,f=o.fmt||(v=>String(v));
+  const g=el(p,"g",{class:"sef lab kf",style:"display:none"}),I=[],T=[];
+  for(let i=0;i<R;i++)for(let j=0;j<C;j++){I.push(el(g,"rect",{x:j*cs+3,y:i*cs+3,width:cs-6,height:cs-6,rx:3,class:"i"}));T.push(o.nolab?null:txt(g,j*cs+cs-4,i*cs+12,f(K[i][j]),"e"))}
+  el(g,"rect",{x:-2,y:-2,width:C*cs+4,height:R*cs+4,rx:5,class:"o"});
+  const F={g,R,C,
+    at(r,c){const t=`translate(${x0+c*cs}px,${y0+r*cs}px)`;if(g.style.display==="none"){g.style.transition="none";g.style.display="";g.style.transform=t;g.getBoundingClientRect();g.style.transition=""}else g.style.transform=t},
+    hide(){g.style.display="none";g.classList.remove("hit");F.mark(-1,-1)},hit(on){g.classList.toggle("hit",on)},
+    set(K2){T.forEach((t,n)=>{if(t)t.textContent=f(K2[(n/C)|0][n%C])})},
+    mark(i,j){I.forEach((q,n)=>q.classList.toggle("hl",n===i*C+j))}};
+  return F}
