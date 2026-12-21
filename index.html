@@ -3893,6 +3893,46 @@ function ttStep(o,mode){const thin=mode==="thin",n=o.s+1,m=o.M.length,p=o.pass,f
     bn:m?(first?`B${n}, পাস ${bnD(p)}। হলুদ ফ্রেম B${n}-কে বাঁ উপর থেকে সারি ধরে প্রতিটা পিক্সেলের উপর বসায়, কিনারায় পিক্সেল রেপ্লিকেশন। মোট ${bnD(m)} টি জায়গায় পুরোপুরি মিলেছে, হলুদ রঙে। প্রতিটার মাঝের পিক্সেল ${v} হলো, ${col.bn} রঙে। তারপর নতুন ইমেজে B${n} আবার লাগানো হবে।`
         :`B${n}, পাস ${bnD(p)}। স্ক্যানে ${bnD(m)} টি পুরো মিল পাওয়া গেল। মাঝের পিক্সেল ${v} হলো, ${col.bn} রঙে, তাই B${n} আবার লাগানো হবে।`)
       :(p===1?`B${n}। ইমেজের কোথাও পুরো মিল নেই, তাই কিছু বদলালো না।`:`B${n}, পাস ${bnD(p)}। আর কোনো মিল নেই, তাই B${n} শেষ।`)+endBn}}
+/* ---- chapters 1–6: the SE placed pixel by pixel (detailed animations) ---- */
+const under=(A,B,r,c)=>{const o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(B[i][j]===1){const rr=r+i-1,cc=c+j-1;o.push([rr,cc,rr>=0&&cc>=0&&rr<A.length&&cc<A[0].length?A[rr][cc]:0])}return o};
+const fitAt=(A,B,r,c)=>under(A,B,r,c).every(x=>x[2]===1),hitAt=(A,B,r,c)=>under(A,B,r,c).some(x=>x[2]===1);
+/* check one position cell by cell: green where the SE lands on a 1, red where it lands on a 0 */
+function checkAt(L,M,A,F,B,r,c,say,mode){const U=under(A,B,r,c),n=U.filter(x=>x[2]).length,ok=mode==="erode"?n===U.length:n>0;
+  L.push([SPD(1000),()=>{M.clear("c","d");F.hit(false);F.at(r,c);say(`SE centred on row ${r+1}, column ${c+1}: check each of its ${U.length} cells`)}]);
+  U.forEach(([rr,cc,v])=>L.push([SPD(520),()=>{if(rr>=0&&cc>=0&&rr<M.R&&cc<M.C)M.cls(rr,cc,v?"c":"d")}]));
+  L.push([SPD(1700),()=>{F.hit(ok);say(mode==="erode"?(ok?`all ${U.length} cells are 1: B fits → output 1`:`${U.length-n} of ${U.length} cells are 0: B does not fit → output 0`):(ok?`${n} cell${n>1?"s":""} of B land on A: B touches A → output 1`:"no cell of B lands on A → output 0"))}]);return ok}
+/* slide the SE over every position (or a box of positions) and write the result into O */
+function sweep(L,M,O,A,B,F,mode,say,ms,box){const R=A.length,C=A[0].length,[r0,r1,c0,c1]=box||[0,R-1,0,C-1];
+  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)L.push([SPD(ms),()=>{M.clear("c","d");const v=mode==="erode"?fitAt(A,B,r,c):hitAt(A,B,r,c);F.at(r,c);F.hit(v);if(v)O.cls(r,c,"w");
+    if(say)say(`row ${r+1}, column ${c+1}: `+(mode==="erode"?(v?"B fits → 1":"B does not fit → 0"):(v?"B touches A → 1":"no overlap → 0")))}]);
+  L.push([SPD(800),()=>{F.hide();M.clear("c","d");if(say)say(mode==="erode"?"done: the white pixels are where B fits inside A":"done: the white pixels are where B touches A")}]);return L}
+/* chapter 4: duality on numbers */
+const DU_A=parse(`0 0 0 0 0 0 0
+0 1 1 1 1 0 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 0 0 0
+0 0 1 1 0 0 0
+0 0 0 0 0 0 0`);
+/* chapter 5: opening removes the bridge, the spur and the lone pixel; closing fills the hole and the gap */
+const OP_A=parse(`0 0 0 0 0 0 0 0 0 0
+0 1 1 1 1 0 0 0 0 0
+0 1 1 1 1 0 0 0 1 0
+0 1 1 1 1 1 1 1 1 0
+0 1 1 1 1 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0
+0 1 0 0 0 1 1 1 0 0
+0 0 0 0 0 1 1 1 0 0
+0 0 0 0 0 1 1 1 0 0`);
+const CL_A=parse(`0 0 0 0 0 0 0 0 0 0
+0 1 1 1 1 0 1 1 1 0
+0 1 0 1 1 0 1 1 1 0
+0 1 1 1 1 0 1 1 1 0
+0 1 1 1 1 0 1 1 1 0
+0 1 1 1 1 0 1 1 1 0
+0 0 0 0 0 0 0 0 0 0`);
+/* chapter 6: hit-or-miss template for an isolated point */
+const HM_T=[[0,0,0],[0,1,0],[0,0,0]];
 lecture({id:"l12",no:"12",title:{en:"Morphological Image Processing",bn:"মরফোলজিক্যাল ইমেজ প্রসেসিং"},book:{en:"Ch. 9 · Morphological Image Processing",bn:"চ্যাপ্টার ৯ · মরফোলজিক্যাল ইমেজ প্রসেসিং"},
 chapters:[
 /* 1 */
@@ -3900,8 +3940,9 @@ chapters:[
 svg:`<g data-scene="set"><g data-s="0"><g id="in-a"></g><text class="sm" x="430" y="140">Morphology: the study of form and structure.</text><text class="sm" x="430" y="170">Here it extracts components that describe shape:</text><text class="sm" x="430" y="196">boundaries, skeletons, the convex hull.</text>
   <text class="sm am" x="430" y="250">The set of white pixels is a complete</text><text class="sm am" x="430" y="276">morphological description of the object.</text></g></g>
 <g data-scene="rt"><g data-s="0"><line class="axis" x1="400" y1="40" x2="400" y2="420"/><line class="axis" x1="60" y1="230" x2="740" y2="230"/><circle cx="400" cy="230" r="5" class="node"/><text class="xs dim" x="408" y="250">origin</text>
-  <g id="rt-b"></g><g id="rt-o"></g><text id="rt-t" class="mono lg am" x="60" y="70"></text><text id="rt-t2" class="sm dim" x="60" y="98"></text></g></g>
-<g data-scene="se"><g data-s="0"><g id="se-g"></g><text class="c dim sm" x="400" y="400">SEs are padded with background (gray) to form rectangular arrays · dot = origin</text></g></g>`,
+  <g id="rt-b"></g><text id="rt-t" class="mono lg am" x="60" y="70"></text><text id="rt-t2" class="sm dim" x="60" y="98"></text><text id="rt-t3" class="mono sm" x="60" y="410"></text></g></g>
+<g data-scene="se"><g data-s="0"><g id="se-g"></g><text class="c dim sm" x="400" y="400">SEs are padded with background (gray) to form rectangular arrays · dot = origin</text></g></g>
+<g data-scene="pl"><g data-s="0"><g id="pl-a"></g><g id="pl-f"></g><g id="pl-b"></g><text class="mono am" x="430" y="100">probe A with B: place B's origin on a pixel</text><text id="pl-t" class="sm" x="430" y="330"></text><text id="pl-t2" class="sm am" x="430" y="360"></text></g></g>`,
 init(svg,_){const A=parse(`0 0 0 0 0 0 0 0 0 0
 0 0 1 1 1 0 0 0 0 0
 0 1 1 1 1 1 0 0 0 0
@@ -3909,27 +3950,43 @@ init(svg,_){const A=parse(`0 0 0 0 0 0 0 0 0 0
 0 0 1 1 1 1 1 1 0 0
 0 0 0 1 1 1 1 0 0 0
 0 0 0 0 1 1 0 0 0 0
-0 0 0 0 0 0 0 0 0 0`);const m=mat($$(svg,"#in-a"),{x:40,y:80,cs:36,data:A,notext:1});showBin(m,A);
-  const pts=[[0,0],[1,0],[1,-1],[2,-1]],s=40;_.B=el($$(svg,"#rt-b"),"g");pts.forEach(([x,y])=>el(_.B,"rect",{x:400+x*s,y:230+y*s-s,width:s,height:s,class:"cell b"}));
-  _.O=el($$(svg,"#rt-o"),"g",{style:"transition:transform 1.2s ease;transform-box:view-box;transform-origin:400px 230px"});pts.forEach(([x,y])=>el(_.O,"rect",{x:400+x*s,y:230+y*s-s,width:s,height:s,class:"cell a",style:"opacity:.75"}));
+0 0 0 0 0 0 0 0 0 0`);const m=mat($$(svg,"#in-a"),{x:40,y:80,cs:36,data:A,notext:1});showBin(m,A);_.IA=A;
+  _.rtg=$$(svg,"#rt-b");_.pB=[[0,0],[1,0],[1,1],[2,1]];_.z=[-5,-3];
+  _.X=x=>400+x*40;_.Y=y=>230-y*40;_.m=v=>String(v||0).replace("-","−");
+  _.dot=(x,y,col,lab)=>{const q=el(_.rtg,"g",{style:"transition:opacity .5s"});el(q,"circle",{cx:_.X(x),cy:_.Y(y),r:9,style:`fill:${col}`});txt(q,_.X(x)+12,_.Y(y)-12,lab,"xs mono");return q};
+  _.rtReset=svg=>{_.rtg.innerHTML="";["#rt-t","#rt-t2","#rt-t3"].forEach(q=>$$(svg,q).textContent="");_.pB.forEach(([x,y])=>_.dot(x,y,"#7FA8FF",`(${x}, ${y})`))};
   const g=$$(svg,"#se-g");const E=[[[0,1,0],[1,1,1],[0,1,0]],[[1,1,1],[1,1,1],[1,1,1]],[[1,1,1,1,1]],[[0,0,1],[0,1,0],[1,0,0]]];let x=60;
-  E.forEach(e=>{const M=mat(g,{x,y:140,cs:38,data:e,notext:1});e.forEach((r,i)=>r.forEach((v,j)=>M.cls(i,j,v?"b":"on")));const R=e.length,C=e[0].length;el(g,"circle",{cx:x+(C>>1)*38+19,cy:140+(R>>1)*38+19,r:5,class:"node",style:"fill:#0B1420"});x+=C*38+50})},
+  E.forEach(e=>{const M=mat(g,{x,y:140,cs:38,data:e,notext:1});e.forEach((r,i)=>r.forEach((v,j)=>M.cls(i,j,v?"b":"on")));const R=e.length,C=e[0].length;el(g,"circle",{cx:x+(C>>1)*38+19,cy:140+(R>>1)*38+19,r:5,class:"node",style:"fill:#0B1420"});x+=C*38+50});
+  _.PM=mat($$(svg,"#pl-a"),{x:40,y:80,cs:36,data:A,notext:1,label:"image A"});showBin(_.PM,A,"on");_.PF=seFrame($$(svg,"#pl-f"),_.PM,CR,false);
+  const b=mat($$(svg,"#pl-b"),{x:430,y:150,cs:34,data:CR,notext:1});CR.forEach((r,i)=>r.forEach((v,j)=>b.cls(i,j,v?"b":"k")));el($$(svg,"#pl-b"),"circle",{cx:430+51,cy:150+51,r:5,class:"node",style:"fill:#0B1420"});txt($$(svg,"#pl-b"),550,205,"B: 3 × 3 cross, origin at the centre","sm dim")},
 steps:[
  {scene:"set",k:0,en:"Morphology is a branch of biology dealing with form and structure. In image processing, mathematical morphology extracts image components useful for describing region shape, such as boundaries, skeletons and the convex hull. It is also used for pre- and post-processing, especially in segmentation. It uses set theory: the set of white pixels in a binary image fully describes the object.",
    bn:"মরফোলজি জীববিজ্ঞানের একটি শাখা যা গঠন ও আকৃতি নিয়ে কাজ করে। ইমেজ প্রসেসিংয়ে গাণিতিক মরফোলজি এমন অংশ বের করে যা অঞ্চলের আকৃতি বর্ণনায় কাজে লাগে, যেমন বাউন্ডারি, স্কেলেটন ও কনভেক্স হাল। প্রিপ্রসেসিং ও পোস্টপ্রসেসিংয়েও এটি ব্যবহৃত হয়, বিশেষ করে সেগমেন্টেশনে। এটি সেট তত্ত্ব ব্যবহার করে: বাইনারি ইমেজের সাদা পিক্সেলের সেট বস্তুটিকে পুরোপুরি বর্ণনা করে।"},
- {scene:"rt",k:0,fx:(svg,_)=>{$$(svg,"#rt-t").textContent="B̂ = { w | w = −b, b ∈ B }";$$(svg,"#rt-t2").textContent="reflection: every point mirrored through the origin";_.O.style.transform="rotate(0deg)";requestAnimationFrame(()=>requestAnimationFrame(()=>_.O.style.transform="rotate(180deg)"))},
-   en:"Two basic set operations are used. The reflection of a set B, written B hat, replaces every point b by minus b, so the set is mirrored through its origin.",
-   bn:"দুটি মৌলিক সেট অপারেশন ব্যবহৃত হয়। সেট B-এর রিফ্লেকশন, যা B হ্যাট লেখা হয়, প্রতিটি বিন্দু b-কে বিয়োগ b দিয়ে বদলায়, ফলে সেটটি তার মূলবিন্দুর সাপেক্ষে প্রতিফলিত হয়।"},
- {scene:"rt",k:0,fx:(svg,_)=>{$$(svg,"#rt-t").textContent="(B)z = { c | c = b + z, b ∈ B }";$$(svg,"#rt-t2").textContent="translation: every point shifted by z";_.O.style.transform="rotate(0deg)";requestAnimationFrame(()=>requestAnimationFrame(()=>_.O.style.transform="translate(-200px,120px)"))},
-   en:"The translation of B by a point z, written B sub z, adds z to every point, so the whole set shifts.",
-   bn:"একটি বিন্দু z দিয়ে B-এর ট্রান্সলেশন, যা B সাব z লেখা হয়, প্রতিটি বিন্দুর সাথে z যোগ করে, ফলে পুরো সেটটি সরে যায়।"},
+ {scene:"rt",k:0,fx:(svg,_)=>{_.rtReset(svg);$$(svg,"#rt-t").textContent="B̂ = { w | w = −b, b ∈ B }";$$(svg,"#rt-t2").textContent="reflection: every point mirrored through the origin";const L=[[SPD(1000),()=>$$(svg,"#rt-t3").textContent="B = {(0, 0), (1, 0), (1, 1), (2, 1)}"]];
+   _.pB.forEach(([x,y])=>L.push([SPD(1600),()=>{el(_.rtg,"line",{x1:_.X(x),y1:_.Y(y),x2:_.X(-x),y2:_.Y(-y),style:"stroke:#F2A93B;stroke-width:1.5;stroke-dasharray:5 4"});_.dot(-x,-y,"#F2A93B",`(${_.m(-x)}, ${_.m(-y)})`);$$(svg,"#rt-t3").textContent=`b = (${x}, ${y})  →  −b = (${_.m(-x)}, ${_.m(-y)})`}]));
+   L.push([SPD(900),()=>$$(svg,"#rt-t3").textContent="B̂ = {(0, 0), (−1, 0), (−1, −1), (−2, −1)}"]);return anim(L)},
+   en:"Two basic set operations are used. The reflection of a set B, written B hat, replaces every point b by minus b, so the set is mirrored through its origin. Here B has four points: 0 0, 1 0, 1 1 and 2 1. Watch each one cross the origin: 1 0 goes to minus 1 0, 1 1 goes to minus 1 minus 1, and 2 1 goes to minus 2 minus 1. The origin itself stays where it is.",
+   bn:"দুটি মৌলিক সেট অপারেশন ব্যবহৃত হয়। সেট B-এর রিফ্লেকশন, যা B হ্যাট লেখা হয়, প্রতিটি বিন্দু b-কে বিয়োগ b দিয়ে বদলায়, ফলে সেটটি তার মূলবিন্দুর সাপেক্ষে প্রতিফলিত হয়। এখানে B-তে চারটি বিন্দু: ০ ০, ১ ০, ১ ১ এবং ২ ১। প্রতিটি বিন্দু মূলবিন্দু পেরিয়ে যায়: ১ ০ যায় বিয়োগ ১ ০-তে, ১ ১ যায় বিয়োগ ১ বিয়োগ ১-এ, আর ২ ১ যায় বিয়োগ ২ বিয়োগ ১-এ। মূলবিন্দু নিজে যেখানে ছিল সেখানেই থাকে।"},
+ {scene:"rt",k:0,fx:(svg,_)=>{_.rtReset(svg);const [zx,zy]=_.z;$$(svg,"#rt-t").textContent="(B)z = { c | c = b + z, b ∈ B }";$$(svg,"#rt-t2").textContent=`translation: every point shifted by z = (${_.m(zx)}, ${_.m(zy)})`;const L=[[SPD(1000),()=>{}]];
+   _.pB.forEach(([x,y])=>L.push([SPD(1600),()=>{arrow(_.rtg,_.X(x),_.Y(y),_.X(x+zx)+8,_.Y(y+zy)-6,"arrw");_.dot(x+zx,y+zy,"#4CC489",`(${_.m(x+zx)}, ${_.m(y+zy)})`);$$(svg,"#rt-t3").textContent=`(${x}, ${y}) + (${_.m(zx)}, ${_.m(zy)}) = (${_.m(x+zx)}, ${_.m(y+zy)})`}]));
+   L.push([SPD(900),()=>$$(svg,"#rt-t3").textContent="same shape, new place"]);return anim(L)},
+   en:"The translation of B by a point z, written B sub z, adds z to every point, so the whole set shifts. Here z is minus 5, minus 3. So 0 0 moves to minus 5 minus 3, 1 0 moves to minus 4 minus 3, 1 1 to minus 4 minus 2, and 2 1 to minus 3 minus 2. The shape does not change, only its position.",
+   bn:"একটি বিন্দু z দিয়ে B-এর ট্রান্সলেশন, যা B সাব z লেখা হয়, প্রতিটি বিন্দুর সাথে z যোগ করে, ফলে পুরো সেটটি সরে যায়। এখানে z হলো বিয়োগ ৫, বিয়োগ ৩। তাই ০ ০ সরে যায় বিয়োগ ৫ বিয়োগ ৩-এ, ১ ০ যায় বিয়োগ ৪ বিয়োগ ৩-এ, ১ ১ যায় বিয়োগ ৪ বিয়োগ ২-এ, আর ২ ১ যায় বিয়োগ ৩ বিয়োগ ২-এ। আকৃতি বদলায় না, শুধু অবস্থান বদলায়।"},
  {scene:"se",k:0,en:"Reflection and translation are used with structuring elements, or SEs: small sets used to probe an image for properties of interest, similar to spatial filter masks. Each SE has an origin, shown by the dot. For images, SEs must be rectangular arrays, so they are padded with the smallest number of background elements.",
-   bn:"রিফ্লেকশন ও ট্রান্সলেশন ব্যবহৃত হয় স্ট্রাকচারিং এলিমেন্ট বা SE-এর সাথে: ছোট সেট, যা দিয়ে ইমেজে আগ্রহের বৈশিষ্ট্য খোঁজা হয়, অনেকটা স্পেশাল ফিল্টার মাস্কের মতো। প্রতিটি SE-এর একটি মূলবিন্দু থাকে, যা বিন্দু দিয়ে দেখানো। ইমেজের জন্য SE অবশ্যই আয়তাকার অ্যারে হতে হয়, তাই সবচেয়ে কম সংখ্যক ব্যাকগ্রাউন্ড এলিমেন্ট দিয়ে প্যাড করা হয়।"}
+   bn:"রিফ্লেকশন ও ট্রান্সলেশন ব্যবহৃত হয় স্ট্রাকচারিং এলিমেন্ট বা SE-এর সাথে: ছোট সেট, যা দিয়ে ইমেজে আগ্রহের বৈশিষ্ট্য খোঁজা হয়, অনেকটা স্পেশাল ফিল্টার মাস্কের মতো। প্রতিটি SE-এর একটি মূলবিন্দু থাকে, যা বিন্দু দিয়ে দেখানো। ইমেজের জন্য SE অবশ্যই আয়তাকার অ্যারে হতে হয়, তাই সবচেয়ে কম সংখ্যক ব্যাকগ্রাউন্ড এলিমেন্ট দিয়ে প্যাড করা হয়।"},
+ {scene:"pl",k:0,fx:(svg,_)=>{_.PF.hide();_.PM.clear("c","d");$$(svg,"#pl-t").textContent="";$$(svg,"#pl-t2").textContent="";const L=[[SPD(700),()=>{}]];
+   [[4,4,"inside the object"],[2,6,"on the edge"],[6,8,"outside the object"]].forEach(([r,c,where])=>{const U=under(_.IA,CR,r,c),n=U.filter(x=>x[2]).length;
+     L.push([SPD(1300),()=>{_.PM.clear("c","d");_.PF.hit(false);_.PF.at(r,c);$$(svg,"#pl-t").textContent=`origin on row ${r+1}, column ${c+1}, ${where}`;$$(svg,"#pl-t2").textContent=""}]);
+     U.forEach(([rr,cc,v])=>L.push([SPD(450),()=>_.PM.cls(rr,cc,v?"c":"d")]));
+     L.push([SPD(1800),()=>{_.PF.hit(n===U.length);$$(svg,"#pl-t2").textContent=n===U.length?`all ${U.length} cells on A: B fits inside A`:n?`${n} of ${U.length} cells on A: B touches A but does not fit`:"no cell on A: B misses A completely"}])});
+   L.push([SPD(800),()=>{_.PF.hide();_.PM.clear("c","d")}]);return anim(L)},
+   en:"To use an SE, we place its origin on a pixel of the image and look at the pixels under it. Here B is a 3 by 3 cross. Inside the object, at row 5, column 5, all five cells of B land on the object: B fits inside A. On the edge, at row 3, column 7, only two of the five cells land on the object: B touches A but does not fit. Outside, at row 7, column 9, B misses A completely. Erosion asks whether B fits, and dilation asks whether B touches.",
+   bn:"SE ব্যবহার করতে এর মূলবিন্দু ইমেজের একটি পিক্সেলের উপর বসিয়ে নিচের পিক্সেলগুলো দেখা হয়। এখানে B একটি ৩ বাই ৩ ক্রস। বস্তুর ভেতরে, সারি ৫, কলাম ৫-এ, B-এর পাঁচটি ঘরই বস্তুর উপর পড়ে: B পুরোপুরি A-এর ভেতরে এঁটে যায়। কিনারায়, সারি ৩, কলাম ৭-এ, পাঁচটির মধ্যে মাত্র দুটি ঘর বস্তুর উপর পড়ে: B A-কে ছোঁয়, কিন্তু এঁটে যায় না। বাইরে, সারি ৭, কলাম ৯-এ, B A-কে একদমই ছোঁয় না। ইরোশন জানতে চায় B এঁটে যায় কিনা, আর ডাইলেশন জানতে চায় B ছোঁয় কিনা।"}
 ],
 points:[{en:"Reflection <b>B̂ = {w | w = −b}</b>; translation <b>(B)z = {b + z}</b>.",bn:"রিফ্লেকশন <b>B̂ = {w | w = −b}</b>; ট্রান্সলেশন <b>(B)z = {b + z}</b>।"},{en:"Structuring elements: small probe sets with an origin, padded to rectangular arrays.",bn:"স্ট্রাকচারিং এলিমেন্ট: মূলবিন্দুসহ ছোট সেট, আয়তাকার অ্যারেতে প্যাড করা।"}]},
 /* 2 */
 {id:"erosion",slides:"10–16",title:{en:"Erosion",bn:"ইরোশন"},
-svg:`<g data-scene="g"><g data-s="0"><text class="mono am lg" x="40" y="44">A ⊖ B = { z | (B)z ⊆ A }</text><g id="er-a"></g><g id="er-k"></g><g id="er-o"></g><text id="er-t" class="sm" x="40" y="420"></text></g></g>
+svg:`<g data-scene="g"><g data-s="0"><text class="mono am lg" x="40" y="44">A ⊖ B = { z | (B)z ⊆ A }</text><g id="er-a"></g><g id="er-o"></g><g id="er-k"></g><text id="er-t" class="sm" x="40" y="420"></text></g></g>
 <g data-scene="im"><g data-s="0"><g id="er-i"></g></g></g>`,
 init(svg,_){const A=parse(`0 0 0 0 0 0 0 0 0 0
 0 1 1 1 1 0 0 0 0 0
@@ -3939,18 +3996,20 @@ init(svg,_){const A=parse(`0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0
 0 0 1 1 1 0 1 1 0 0
 0 0 1 1 1 0 1 1 0 0
-0 0 1 1 1 0 0 0 0 0`);_.A=A;_.E=gErode(A,SQ);_.M=mat($$(svg,"#er-a"),{x:40,y:70,cs:34,data:A,notext:1,label:"A"});showBin(_.M,A,"on");_.K=kbox($$(svg,"#er-k"),_.M,3);
-  _.O=mat($$(svg,"#er-o"),{x:430,y:70,cs:34,data:A,notext:1,label:"A ⊖ B (B = 3 × 3 square)"});
+0 0 1 1 1 0 0 0 0 0`);_.A=A;_.E=gErode(A,SQ);_.M=mat($$(svg,"#er-a"),{x:40,y:70,cs:34,data:A,notext:1,label:"A"});showBin(_.M,A,"on");_.F=seFrame($$(svg,"#er-k"),_.M,SQ,false);
+  _.O=mat($$(svg,"#er-o"),{x:430,y:70,cs:34,data:A,notext:1,label:"A ⊖ B (B = 3 × 3 square)"});_.say=t=>$$(svg,"#er-t").textContent=t;
   const W=mk(128,128,(x,y)=>{if(Math.abs(x-.5)<.14&&Math.abs(y-.5)<.14)return 1;const pads=[[.12,.12],[.88,.12],[.12,.88],[.88,.88],[.5,.08],[.08,.5]];for(const[a,b]of pads)if(Math.abs(x-a)<.06&&Math.abs(y-b)<.06)return 1;
     for(const[a,b]of pads){const t=Math.max(0,Math.min(1,((x-a)*(.5-a)+(y-b)*(.5-b))/((.5-a)**2+(.5-b)**2)));if(Math.hypot(x-a-t*(.5-a),y-b-t*(.5-b))<.012)return 1}return 0});
   const g=$$(svg,"#er-i");[[0,"wire-bond mask"],[3,"3 × 3"],[9,"9 × 9"],[23,"23 × 23"]].forEach(([n,l],i)=>imgEl(g,30+i*190,90,170,170,l).show(n?morph(W,"erode",seImg(n)):W));
   txt(g,400,330,"thin lines vanish first, then the pads, then only the large centre remains","c dim sm")},
 steps:[
- {scene:"g",k:0,fx:(svg,_)=>{const L=[];for(let r=0;r<7;r++)for(let c=0;c<8;c++)L.push([170,()=>{_.K.at(r,c);const fit=_.E[r+1][c+1];if(fit)_.O.cls(r+1,c+1,"w");$$(svg,"#er-t").textContent=fit?`(B)z fits inside A at (${r+1},${c+1}) → keep`:`(B)z does not fit at (${r+1},${c+1})`}]);
-   L.reset=()=>_.O.clear("w");return seq(L,true,2500)},
-   en:"Erosion of A by B is the set of all points z such that B, translated by z, is contained in A. In other words, place the structuring element at every pixel. If it fits completely inside the object, the pixel is kept. Otherwise it is removed.",
-   bn:"B দিয়ে A-এর ইরোশন হলো এমন সব বিন্দু z-এর সেট, যেখানে z দিয়ে সরানো B পুরোপুরি A-এর ভেতরে থাকে। অর্থাৎ স্ট্রাকচারিং এলিমেন্টকে প্রতিটি পিক্সেলে বসাও। যদি এটি পুরোপুরি বস্তুর ভেতরে এঁটে যায়, পিক্সেলটি থাকে। না হলে বাদ যায়।"},
- {scene:"g",k:0,fx:(svg,_)=>{_.K.el.style.opacity=0;showBin(_.O,_.E);$$(svg,"#er-t").textContent="thin parts and small objects disappear; the object shrinks"},
+ {scene:"g",k:0,fx:(svg,_)=>{_.F.hide();_.M.clear("c","d");_.O.clear("w");const L=[[SPD(600),()=>{}]];if(checkAt(L,_.M,_.A,_.F,SQ,2,2,_.say,"erode"))L.push([SPD(500),()=>_.O.cls(2,2,"w")]);checkAt(L,_.M,_.A,_.F,SQ,3,6,_.say,"erode");L.push([SPD(900),()=>{_.F.hide();_.M.clear("c","d")}]);return anim(L)},
+   en:"Let's place the 3 by 3 square B on two pixels and check it cell by cell. At row 3, column 3, all nine cells under B are 1, shown in green. B fits inside A, so the output pixel is 1. At row 4, column 7, on the thin line, several cells under B are 0, shown in red. B does not fit, so the output pixel is 0.",
+   bn:"চলো ৩ বাই ৩ বর্গ B-কে দুটি পিক্সেলে বসিয়ে ঘর ধরে ধরে দেখি। সারি ৩, কলাম ৩-এ B-এর নিচের নয়টি ঘরই 1, সবুজ রঙে। B A-এর ভেতরে এঁটে যায়, তাই আউটপুট পিক্সেল 1। সারি ৪, কলাম ৭-এ, সরু রেখার উপর, B-এর নিচের কয়েকটি ঘর 0, লাল রঙে। B এঁটে যায় না, তাই আউটপুট পিক্সেল 0।"},
+ {scene:"g",k:0,fx:(svg,_)=>{_.F.hide();_.M.clear("c","d");_.O.clear("w");return anim(sweep([[SPD(600),()=>{}]],_.M,_.O,_.A,SQ,_.F,"erode",_.say,330,[1,7,1,8]))},
+   en:"Erosion of A by B is the set of all points z such that B, translated by z, is contained in A. In other words, place the structuring element at every pixel. If it fits completely inside the object, the pixel is kept. Otherwise it is removed. Watch B visit every pixel: the frame turns green where it fits, and that pixel becomes white in the output.",
+   bn:"B দিয়ে A-এর ইরোশন হলো এমন সব বিন্দু z-এর সেট, যেখানে z দিয়ে সরানো B পুরোপুরি A-এর ভেতরে থাকে। অর্থাৎ স্ট্রাকচারিং এলিমেন্টকে প্রতিটি পিক্সেলে বসাও। যদি এটি পুরোপুরি বস্তুর ভেতরে এঁটে যায়, পিক্সেলটি থাকে। না হলে বাদ যায়। দেখো, B প্রতিটি পিক্সেলে যায়: যেখানে এঁটে যায় সেখানে ফ্রেম সবুজ হয়, আর আউটপুটে সেই পিক্সেল সাদা হয়।"},
+ {scene:"g",k:0,fx:(svg,_)=>{_.F.hide();_.M.clear("c","d");showBin(_.O,_.E);_.say("thin parts and small objects disappear; the object shrinks")},
    en:"Erosion shrinks, or thins, objects. Details smaller than the structuring element, like the thin line and the small blocks here, are removed completely. It acts as a morphological filter.",
    bn:"ইরোশন বস্তুকে ছোট বা সরু করে। স্ট্রাকচারিং এলিমেন্টের চেয়ে ছোট খুঁটিনাটি, যেমন এখানে সরু রেখা ও ছোট ব্লকগুলো, পুরোপুরি মুছে যায়। এটি একটি মরফোলজিক্যাল ফিল্টার হিসেবে কাজ করে।"},
  {scene:"im",k:0,en:"Erosion can remove unwanted components. In this wire-bond mask, we want to remove the lines connecting the centre to the pads. A small square removes the thin lines. A bigger one also removes the pads. A very large one leaves only the centre region. The slides use 11, 15 and 45 pixel squares on a 486 by 486 image.",
@@ -3959,7 +4018,7 @@ steps:[
 points:[{en:"<b>A ⊖ B = {z | (B)z ⊆ A}</b>: keep z where the SE fits inside A.",bn:"<b>A ⊖ B = {z | (B)z ⊆ A}</b>: যেখানে SE A-এর ভেতরে এঁটে যায় সেখানে z রাখো।"},{en:"Shrinks or thins objects; removes details smaller than the SE.",bn:"বস্তুকে ছোট বা সরু করে; SE-এর চেয়ে ছোট খুঁটিনাটি সরায়।"}]},
 /* 3 */
 {id:"dilation",slides:"17–23",title:{en:"Dilation",bn:"ডাইলেশন"},
-svg:`<g data-scene="g"><g data-s="0"><text class="mono am lg" x="40" y="44">A ⊕ B = { z | (B̂)z ∩ A ≠ ∅ }</text><g id="dl-a"></g><g id="dl-k"></g><g id="dl-o"></g><text id="dl-t" class="sm" x="40" y="420"></text></g></g>
+svg:`<g data-scene="g"><g data-s="0"><text class="mono am lg" x="40" y="44">A ⊕ B = { z | (B̂)z ∩ A ≠ ∅ }</text><g id="dl-a"></g><g id="dl-o"></g><g id="dl-k"></g><text id="dl-t" class="sm" x="40" y="420"></text></g></g>
 <g data-scene="im"><g data-s="0"><g id="dl-i"></g></g></g>`,
 init(svg,_){const A=parse(`0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0
@@ -3969,15 +4028,17 @@ init(svg,_){const A=parse(`0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 1 0 0
 0 0 0 0 1 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0`);_.A=A;_.D=gDilate(A,CR);_.M=mat($$(svg,"#dl-a"),{x:40,y:70,cs:34,data:A,notext:1,label:"A"});showBin(_.M,A,"on");_.K=kbox($$(svg,"#dl-k"),_.M,3);
-  _.O=mat($$(svg,"#dl-o"),{x:430,y:70,cs:34,data:A,notext:1,label:"A ⊕ B (B = 3 × 3 cross)"});
+0 0 0 0 0 0 0 0 0 0`);_.A=A;_.D=gDilate(A,CR);_.M=mat($$(svg,"#dl-a"),{x:40,y:70,cs:34,data:A,notext:1,label:"A"});showBin(_.M,A,"on");_.F=seFrame($$(svg,"#dl-k"),_.M,CR,false);
+  _.O=mat($$(svg,"#dl-o"),{x:430,y:70,cs:34,data:A,notext:1,label:"A ⊕ B (B = 3 × 3 cross)"});_.say=t=>$$(svg,"#dl-t").textContent=t;
   const T=gen("text",160);const g=$$(svg,"#dl-i");imgEl(g,60,80,300,300,"broken characters").show(T);imgEl(g,440,80,300,300,"dilated with a 3 × 3 cross").show(morph(T,"dilate",[0,1,0,1,1,1,0,1,0]))},
 steps:[
- {scene:"g",k:0,fx:(svg,_)=>{const L=[];for(let r=0;r<7;r++)for(let c=0;c<8;c++)L.push([170,()=>{_.K.at(r,c);const hit=_.D[r+1][c+1];if(hit)_.O.cls(r+1,c+1,"w");$$(svg,"#dl-t").textContent=hit?`(B̂)z overlaps A at (${r+1},${c+1}) → set`:`no overlap at (${r+1},${c+1})`}]);
-   L.reset=()=>_.O.clear("w");return seq(L,true,2500)},
-   en:"Dilation of A by B is the set of all points z such that the reflected B, translated by z, overlaps A in at least one element. Place the reflected structuring element at every pixel. If it touches the object anywhere, the pixel becomes part of the output.",
-   bn:"B দিয়ে A-এর ডাইলেশন হলো এমন সব বিন্দু z-এর সেট, যেখানে প্রতিফলিত B-কে z দিয়ে সরালে A-এর সাথে অন্তত একটি এলিমেন্টে মিলে যায়। প্রতিফলিত স্ট্রাকচারিং এলিমেন্টকে প্রতিটি পিক্সেলে বসাও। এটি যদি বস্তুর কোথাও স্পর্শ করে, পিক্সেলটি আউটপুটের অংশ হয়।"},
- {scene:"g",k:0,fx:(svg,_)=>{_.K.el.style.opacity=0;showBin(_.O,_.D);$$(svg,"#dl-t").textContent="objects grow or thicken by the shape of B"},
+ {scene:"g",k:0,fx:(svg,_)=>{_.F.hide();_.M.clear("c","d");_.O.clear("w");const L=[[SPD(600),()=>{}]];if(checkAt(L,_.M,_.A,_.F,CR,5,4,_.say,"dilate"))L.push([SPD(500),()=>_.O.cls(5,4,"w")]);checkAt(L,_.M,_.A,_.F,CR,6,6,_.say,"dilate");L.push([SPD(900),()=>{_.F.hide();_.M.clear("c","d")}]);return anim(L)},
+   en:"Let's place the cross-shaped B on two background pixels and check it cell by cell. The cross is symmetric, so its reflection B hat is the same cross. At row 6, column 5, the pixel itself is 0, but two cells of B, above and below, land on the object, shown in green. B touches A, so the output pixel becomes 1. At row 7, column 7, every cell of B lands on the background, shown in red, so the output pixel stays 0.",
+   bn:"চলো ক্রস আকারের B-কে দুটি ব্যাকগ্রাউন্ড পিক্সেলে বসিয়ে ঘর ধরে ধরে দেখি। ক্রসটি প্রতিসম, তাই এর রিফ্লেকশন B হ্যাট একই ক্রস। সারি ৬, কলাম ৫-এ পিক্সেলটি নিজে 0, কিন্তু B-এর দুটি ঘর, উপরে ও নিচে, বস্তুর উপর পড়ে, সবুজ রঙে। B A-কে ছোঁয়, তাই আউটপুট পিক্সেল 1 হয়। সারি ৭, কলাম ৭-এ B-এর প্রতিটি ঘর ব্যাকগ্রাউন্ডে পড়ে, লাল রঙে, তাই আউটপুট পিক্সেল 0 থাকে।"},
+ {scene:"g",k:0,fx:(svg,_)=>{_.F.hide();_.M.clear("c","d");_.O.clear("w");return anim(sweep([[SPD(600),()=>{}]],_.M,_.O,_.A,CR,_.F,"dilate",_.say,260))},
+   en:"Dilation of A by B is the set of all points z such that the reflected B, translated by z, overlaps A in at least one element. Place the reflected structuring element at every pixel. If it touches the object anywhere, the pixel becomes part of the output. Watch B visit every pixel: the frame turns green wherever it touches the object, and that pixel becomes white in the output.",
+   bn:"B দিয়ে A-এর ডাইলেশন হলো এমন সব বিন্দু z-এর সেট, যেখানে প্রতিফলিত B-কে z দিয়ে সরালে A-এর সাথে অন্তত একটি এলিমেন্টে মিলে যায়। প্রতিফলিত স্ট্রাকচারিং এলিমেন্টকে প্রতিটি পিক্সেলে বসাও। এটি যদি বস্তুর কোথাও স্পর্শ করে, পিক্সেলটি আউটপুটের অংশ হয়। দেখো, B প্রতিটি পিক্সেলে যায়: যেখানেই বস্তুকে ছোঁয় সেখানে ফ্রেম সবুজ হয়, আর আউটপুটে সেই পিক্সেল সাদা হয়।"},
+ {scene:"g",k:0,fx:(svg,_)=>{_.F.hide();_.M.clear("c","d");showBin(_.O,_.D);_.say("objects grow or thicken by the shape of B")},
    en:"Dilation grows, or thickens, objects. How much, and in what shape, is controlled by the structuring element.",
    bn:"ডাইলেশন বস্তুকে বড় বা মোটা করে। কতটা এবং কোন আকারে, তা নিয়ন্ত্রণ করে স্ট্রাকচারিং এলিমেন্ট।"},
  {scene:"im",k:0,en:"One of the simplest uses of dilation is bridging gaps. Poor resolution text has broken characters. Dilating with a small 3 by 3 cross joins the broken segments.",
@@ -3986,38 +4047,87 @@ steps:[
 points:[{en:"<b>A ⊕ B = {z | (B̂)z ∩ A ≠ ∅}</b>: set z where the reflected SE touches A.",bn:"<b>A ⊕ B = {z | (B̂)z ∩ A ≠ ∅}</b>: যেখানে প্রতিফলিত SE A-কে ছোঁয় সেখানে z।"},{en:"Grows or thickens objects; bridges gaps in broken characters.",bn:"বস্তুকে বড় বা মোটা করে; ভাঙা অক্ষরের ফাঁক জোড়ে।"}]},
 /* 4 */
 {id:"duality",slides:"24–25",title:{en:"Duality of erosion and dilation",bn:"ইরোশন ও ডাইলেশনের দ্বৈততা"},
-svg:`<text class="mono am lg c" x="400" y="50">(A ⊖ B)ᶜ = Aᶜ ⊕ B̂        (A ⊕ B)ᶜ = Aᶜ ⊖ B̂</text><g id="du-i"></g>`,
-init(svg){const A=gen("text",128),S=seImg(5);const g=$$(svg,"#du-i");const L=[["A",A],["(A ⊖ B)ᶜ",mapI(morph(A,"erode",S),v=>1-v)],["Aᶜ",mapI(A,v=>1-v)],["Aᶜ ⊕ B̂",morph(mapI(A,v=>1-v),"dilate",S)]];
-  L.forEach(([t,im],i)=>imgEl(g,30+i*190,100,170,170,t).show(im));txt(g,400,330,"the second and fourth images are identical","c am");txt(g,400,356,"(B is symmetric here, so B̂ = B)","c dim sm")},
+svg:`<text class="mono am lg c" x="400" y="50">(A ⊖ B)ᶜ = Aᶜ ⊕ B̂        (A ⊕ B)ᶜ = Aᶜ ⊖ B̂</text><g data-scene="img"><g data-s="0"><g id="du-i"></g></g></g>
+<g data-scene="num"><g data-s="0"><g id="du-m"></g><g id="du-f"></g><text id="du-t" class="sm" x="40" y="380"></text><text id="du-t2" class="sm am" x="40" y="410"></text></g></g>`,
+init(svg,_){const A=gen("text",128),S=seImg(5);const g=$$(svg,"#du-i");const L=[["A",A],["(A ⊖ B)ᶜ",mapI(morph(A,"erode",S),v=>1-v)],["Aᶜ",mapI(A,v=>1-v)],["Aᶜ ⊕ B̂",morph(mapI(A,v=>1-v),"dilate",S)]];
+  L.forEach(([t,im],i)=>imgEl(g,30+i*190,100,170,170,t).show(im));txt(g,400,330,"the second and fourth images are identical","c am");txt(g,400,356,"(B is symmetric here, so B̂ = B)","c dim sm");
+  const G=$$(svg,"#du-m"),Z=DU_A.map(r=>r.map(()=>0));_.DA=mat(G,{x:30,y:120,cs:24,data:Z,notext:1,label:"A"});_.DL=mat(G,{x:225,y:120,cs:24,data:Z,notext:1,label:"(A ⊖ B)ᶜ"});_.DC=mat(G,{x:420,y:120,cs:24,data:Z,notext:1,label:"Aᶜ"});_.DR=mat(G,{x:615,y:120,cs:24,data:Z,notext:1,label:"Aᶜ ⊕ B̂"});
+  showBin(_.DA,DU_A,"on");_.FA=seFrame($$(svg,"#du-f"),_.DA,SQ,false);_.FC=seFrame($$(svg,"#du-f"),_.DC,SQ,false);_.NA=NOT(DU_A);_.EL=NOT(gErode(DU_A,SQ));_.ER=gDilate(_.NA,SQ);
+  _.say=(a,b)=>{$$(svg,"#du-t").textContent=a;$$(svg,"#du-t2").textContent=b||""};
+  _.du=(stage)=>{_.FA.hide();_.FC.hide();[_.DL,_.DC,_.DR].forEach(M=>M.clear("w","on","c","d","a"));_.DA.clear("c","d");if(stage>0){showBin(_.DL,_.EL);showBin(_.DC,_.NA,"on")}if(stage>1)showBin(_.DR,_.ER)}},
 steps:[
- {k:0,en:"Erosion and dilation are duals of each other with respect to set complement and reflection. The complement of A eroded by B equals the complement of A dilated by B hat. So eroding the object is the same as dilating the background. This means we can compute either operation using the other.",
-   bn:"সেট কমপ্লিমেন্ট ও রিফ্লেকশনের সাপেক্ষে ইরোশন ও ডাইলেশন একে অপরের দ্বৈত। B দিয়ে A-এর ইরোশনের কমপ্লিমেন্ট সমান A-এর কমপ্লিমেন্টকে B হ্যাট দিয়ে ডাইলেশন। অর্থাৎ বস্তুকে ইরোড করা আর ব্যাকগ্রাউন্ডকে ডাইলেট করা একই। তাই একটি অপারেশন দিয়ে অন্যটিও হিসাব করা যায়।"}
+ {scene:"img",k:0,en:"Erosion and dilation are duals of each other with respect to set complement and reflection. The complement of A eroded by B equals the complement of A dilated by B hat. So eroding the object is the same as dilating the background. This means we can compute either operation using the other.",
+   bn:"সেট কমপ্লিমেন্ট ও রিফ্লেকশনের সাপেক্ষে ইরোশন ও ডাইলেশন একে অপরের দ্বৈত। B দিয়ে A-এর ইরোশনের কমপ্লিমেন্ট সমান A-এর কমপ্লিমেন্টকে B হ্যাট দিয়ে ডাইলেশন। অর্থাৎ বস্তুকে ইরোড করা আর ব্যাকগ্রাউন্ডকে ডাইলেট করা একই। তাই একটি অপারেশন দিয়ে অন্যটিও হিসাব করা যায়।"},
+ {scene:"num",k:0,fx:(svg,_)=>{_.du(0);_.say("left side: erode A with the 3 × 3 square, then take the complement");const E=gErode(DU_A,SQ),L=[[SPD(900),()=>{}]];
+   for(let r=0;r<7;r++)for(let c=0;c<7;c++)L.push([SPD(230),()=>{_.FA.at(r,c);const v=E[r][c];_.FA.hit(!!v);_.DL.cls(r,c,"a",!!v)}]);
+   L.push([SPD(1000),()=>{_.FA.hide();_.say("A ⊖ B (yellow): only the pixels where B fits","now complement it: every 0 becomes 1 and every 1 becomes 0")}]);
+   for(let r=0;r<7;r++)L.push([SPD(450),()=>{for(let c=0;c<7;c++){_.DL.cls(r,c,"a",false);_.DL.cls(r,c,"w",!!_.EL[r][c])}}]);
+   L.push([SPD(900),()=>_.say("(A ⊖ B)ᶜ done: white = 1","")]);return anim(L)},
+   en:"Let's check the first identity on numbers. A is a small binary image and B is a 3 by 3 square. On the left side, we erode A: B visits every pixel, and only the positions where it fits stay, shown in yellow. Then we take the complement, row by row: every 0 becomes 1 and every 1 becomes 0. The white cells are the complement of A eroded by B.",
+   bn:"চলো প্রথম অভেদটি সংখ্যায় যাচাই করি। A একটি ছোট বাইনারি ইমেজ, আর B একটি ৩ বাই ৩ বর্গ। বাঁ পাশে আমরা A-কে ইরোড করি: B প্রতিটি পিক্সেলে যায়, আর শুধু যেখানে এঁটে যায় সেই অবস্থানগুলো থাকে, হলুদ রঙে। তারপর সারি ধরে ধরে কমপ্লিমেন্ট নিই: প্রতিটি 0 হয় 1, আর প্রতিটি 1 হয় 0। সাদা ঘরগুলোই B দিয়ে A-এর ইরোশনের কমপ্লিমেন্ট।"},
+ {scene:"num",k:0,fx:(svg,_)=>{_.du(1);[_.DC,_.DR].forEach(M=>M.clear("w","on"));_.say("right side: complement A first, then dilate it with B̂ = B");const L=[[SPD(900),()=>{}]];
+   for(let r=0;r<7;r++)L.push([SPD(450),()=>{for(let c=0;c<7;c++)_.DC.cls(r,c,"on",!!_.NA[r][c])}]);
+   L.push([SPD(900),()=>_.say("Aᶜ (blue): the background of A","now dilate Aᶜ: B touches the background → 1")]);
+   for(let r=0;r<7;r++)for(let c=0;c<7;c++)L.push([SPD(230),()=>{_.FC.at(r,c);const v=_.ER[r][c];_.FC.hit(!!v);_.DR.cls(r,c,"w",!!v)}]);
+   L.push([SPD(900),()=>{_.FC.hide();_.say("Aᶜ ⊕ B̂ done: white = 1","")}]);return anim(L)},
+   en:"On the right side, we start from the complement of A, its background, shown in blue. Then we dilate that background with B hat. Since the square is symmetric, B hat is the same square. B visits every pixel, and wherever it touches the background, the output is 1.",
+   bn:"ডান পাশে শুরু করি A-এর কমপ্লিমেন্ট, অর্থাৎ এর ব্যাকগ্রাউন্ড থেকে, নীল রঙে। তারপর সেই ব্যাকগ্রাউন্ডকে B হ্যাট দিয়ে ডাইলেট করি। বর্গটি প্রতিসম, তাই B হ্যাট একই বর্গ। B প্রতিটি পিক্সেলে যায়, আর যেখানেই ব্যাকগ্রাউন্ডকে ছোঁয়, আউটপুট 1।"},
+ {scene:"num",k:0,fx:(svg,_)=>{_.du(2);_.say("compare the two results cell by cell");const L=[[SPD(900),()=>{}]];let n=0;
+   for(let r=0;r<7;r++)L.push([SPD(600),()=>{for(let c=0;c<7;c++){const ok=_.EL[r][c]===_.ER[r][c];if(ok)n++;[_.DL,_.DR].forEach(M=>M.cls(r,c,ok?"c":"d"))}_.say(`rows 1 to ${r+1}: ${n} of ${(r+1)*7} cells agree`)}]);
+   L.push([SPD(1200),()=>{[_.DL,_.DR].forEach(M=>M.clear("c","d"));_.say("all 49 cells agree","(A ⊖ B)ᶜ = Aᶜ ⊕ B̂: eroding the object = dilating the background")}]);return anim(L)},
+   en:"Now compare the two results cell by cell, row by row. All 49 cells agree. Eroding the object and taking the complement gives exactly the same image as dilating the background. This is the duality of erosion and dilation.",
+   bn:"এবার দুটি ফলাফল সারি ধরে, ঘর ধরে মেলাও। ৪৯টি ঘরই মিলে যায়। বস্তুকে ইরোড করে কমপ্লিমেন্ট নেওয়া আর ব্যাকগ্রাউন্ডকে ডাইলেট করা হুবহু একই ইমেজ দেয়। এটাই ইরোশন ও ডাইলেশনের দ্বৈততা।"}
 ],
 points:[{en:"<b>(A ⊖ B)ᶜ = Aᶜ ⊕ B̂</b> and <b>(A ⊕ B)ᶜ = Aᶜ ⊖ B̂</b>.",bn:"<b>(A ⊖ B)ᶜ = Aᶜ ⊕ B̂</b> এবং <b>(A ⊕ B)ᶜ = Aᶜ ⊖ B̂</b>।"}]},
 /* 5 */
 {id:"openclose",slides:"26–31",title:{en:"Opening and closing",bn:"ওপেনিং ও ক্লোজিং"},
 svg:`<g data-scene="ball"><g data-s="0"><text id="oc-t" class="mono am lg" x="40" y="50"></text><path id="oc-s" d="M120 330 L120 140 Q120 110 150 110 L330 110 L345 160 L360 110 L520 110 L520 200 L610 200 L610 330 Z" style="fill:#3A5578;stroke:#DDE6F0;stroke-width:2"/>
   <circle id="oc-b" r="26" style="fill:none;stroke:#F2A93B;stroke-width:3"/><path id="oc-r" style="fill:#4CC489;fill-opacity:.35"/><text id="oc-n" class="sm dim" x="40" y="400"></text></g></g>
+<g data-scene="num"><g data-s="0"><text id="on-h" class="mono am lg" x="40" y="50"></text><g id="on-m"></g><g id="on-f"></g><text id="on-t" class="sm" x="40" y="390"></text><text id="on-t2" class="sm am" x="40" y="418"></text></g></g>
 <g data-scene="fp"><g data-s="0"><g id="oc-i"></g></g></g>`,
 init(svg,_){const F=gen("fingerprint",128),S=seImg(3);const e=morph(F,"erode",S),o=morph(e,"dilate",S),d=morph(o,"dilate",S),c=morph(d,"erode",S);const g=$$(svg,"#oc-i");
   [["noisy A",F],["A ⊖ B",e],["opening A ∘ B",o],["(A ∘ B) ⊕ B",d],["closing of the opening",c]].forEach(([t,im],i)=>imgEl(g,15+i*157,110,145,145,t).show(im));
-  txt(g,400,330,"opening removes the noise specks · closing fills the small breaks","c am")},
+  txt(g,400,330,"opening removes the noise specks · closing fills the small breaks","c am");
+  const G=$$(svg,"#on-m"),grid0=r=>Array.from({length:r},()=>Array(10).fill(0));_.N=[0,1,2].map(i=>mat(G,{x:30+i*260,y:110,cs:22,data:grid0(9),notext:1}));_.NL=[0,1,2].map(i=>txt(G,30+i*260+110,100,"","dim c sm"));
+  _.NF=[0,1].map(i=>seFrame($$(svg,"#on-f"),_.N[i],SQ,false));
+  _.say=(a,b)=>{$$(svg,"#on-t").textContent=a;$$(svg,"#on-t2").textContent=b||""};
+  /* run one stage: SE over matrix i (holding X), result written into matrix i+1 */
+  _.stage=(L,i,X,mode)=>{const Y=mode==="erode"?gErode(X,SQ):gDilate(X,SQ),R=X.length;L.push([SPD(700),()=>{}]);
+    for(let r=0;r<R;r++)for(let c=0;c<10;c++)L.push([SPD(190),()=>{const v=Y[r][c];_.NF[i].at(r,c);_.NF[i].hit(!!v);_.N[i+1].cls(r,c,"w",!!v)}]);L.push([SPD(800),()=>_.NF[i].hide()]);return Y};
+  _.setup=(svg,X,labels,stage,head)=>{_.NF.forEach(f=>f.hide());$$(svg,"#on-h").textContent=head;_.N.forEach((M,i)=>{for(let r=0;r<9;r++)for(let c=0;c<10;c++){["w","on","c","d"].forEach(k=>M.cls(r,c,k,false));M.hide(r,c,r>=X.length)}_.NL[i].textContent=labels[i]});
+    showBin(_.N[0],X.concat(Array(9-X.length).fill(Array(10).fill(0))),"on");_.say("","")}},
 steps:[
  {scene:"ball",k:0,fx:svg=>{$$(svg,"#oc-t").textContent="A ∘ B = (A ⊖ B) ⊕ B";$$(svg,"#oc-n").textContent="union of all positions where B fits inside A: the narrow notch and sharp corners are lost";const b=$$(svg,"#oc-b");
    const P=[[146,304],[146,136],[310,136],[310,136],[380,136],[494,136],[494,226],[584,226],[584,304],[146,304]];return rafLoop(t=>{const u=(t*.25)%(P.length-1),i=Math.floor(u),f=u-i;b.setAttribute("cx",P[i][0]+(P[i+1][0]-P[i][0])*f);b.setAttribute("cy",P[i][1]+(P[i+1][1]-P[i][1])*f)})},
    en:"Opening is erosion followed by dilation with the same structuring element. Picture the structuring element as a ball rolling inside the boundary of the object. The opening is everything the ball can reach. It smooths the contour, breaks narrow joins, and removes small objects and thin protrusions, while keeping the shape and size of larger objects.",
    bn:"ওপেনিং হলো একই স্ট্রাকচারিং এলিমেন্ট দিয়ে প্রথমে ইরোশন, তারপর ডাইলেশন। স্ট্রাকচারিং এলিমেন্টকে একটি বল ভাবো, যা বস্তুর বাউন্ডারির ভেতর দিয়ে গড়িয়ে চলে। বলটি যতদূর পৌঁছাতে পারে, সবটাই ওপেনিং। এটি কনট্যুর মসৃণ করে, সরু সংযোগ ভেঙে দেয়, ছোট বস্তু ও সরু উঁচু অংশ সরায়, কিন্তু বড় বস্তুর আকৃতি ও আকার বজায় রাখে।"},
+ {scene:"num",k:0,fx:(svg,_)=>{_.setup(svg,OP_A,["A","A ⊖ B","A ∘ B = (A ⊖ B) ⊕ B"],0,"Opening, step 1: erosion");const L=[];const E=_.stage(L,0,OP_A,"erode");
+   L.push([SPD(1000),()=>_.say("only the centres of the two squares survive","the bridge, the spur and the single pixel are gone")]);_.E=E;return anim(L)},
+   en:"Let's open a small image step by step with a 3 by 3 square. A has a 4 by 4 block joined by a thin bridge to a spur, a 3 by 3 block, and a single stray pixel. First, erosion: B visits every pixel and keeps only the places where it fits. The bridge, the spur and the stray pixel are too thin for B, so they vanish. Only a 2 by 2 core of the big block and the centre pixel of the small block remain.",
+   bn:"চলো ৩ বাই ৩ বর্গ দিয়ে একটি ছোট ইমেজের ওপেনিং ধাপে ধাপে করি। A-তে আছে একটি ৪ বাই ৪ ব্লক, যা একটি সরু সেতু দিয়ে একটি সরু শাখার সাথে যুক্ত, একটি ৩ বাই ৩ ব্লক, আর একটি বিচ্ছিন্ন পিক্সেল। প্রথমে ইরোশন: B প্রতিটি পিক্সেলে যায়, আর শুধু যেখানে এঁটে যায় সেগুলো রাখে। সেতু, শাখা আর বিচ্ছিন্ন পিক্সেল B-এর জন্য খুব সরু, তাই মুছে যায়। বড় ব্লকের ২ বাই ২ মাঝখান আর ছোট ব্লকের মাঝের পিক্সেলটিই শুধু থাকে।"},
+ {scene:"num",k:0,fx:(svg,_)=>{_.setup(svg,OP_A,["A","A ⊖ B","A ∘ B = (A ⊖ B) ⊕ B"],1,"Opening, step 2: dilation of the eroded image");const E=gErode(OP_A,SQ);showBin(_.N[1],E);const L=[];
+   const O=_.stage(L,1,E,"dilate");L.push([SPD(1100),()=>_.say("both squares are back at full size","the thin parts and the stray pixel do not come back")]);return anim(L)},
+   en:"Second, dilation of the eroded image with the same B. Wherever B touches what survived, the output is 1. The two blocks grow back to exactly their original size, 4 by 4 and 3 by 3. But the bridge, the spur and the stray pixel do not come back, because nothing of them survived the erosion. That is opening: small objects and thin parts are removed, while large shapes keep their size.",
+   bn:"দ্বিতীয়ত, একই B দিয়ে ইরোড করা ইমেজের ডাইলেশন। যা টিকে আছে, B যেখানেই তাকে ছোঁয়, আউটপুট 1। দুটি ব্লক ঠিক আগের মাপে ফিরে আসে, ৪ বাই ৪ আর ৩ বাই ৩। কিন্তু সেতু, শাখা আর বিচ্ছিন্ন পিক্সেল ফেরে না, কারণ ইরোশনের পর এদের কিছুই টেকেনি। এটাই ওপেনিং: ছোট বস্তু আর সরু অংশ সরে যায়, কিন্তু বড় আকৃতির মাপ ঠিক থাকে।"},
  {scene:"ball",k:0,fx:svg=>{$$(svg,"#oc-t").textContent="A • B = (A ⊕ B) ⊖ B";$$(svg,"#oc-n").textContent="the ball rolls outside: narrow breaks, gulfs and small holes are filled";const b=$$(svg,"#oc-b");
    const P=[[94,356],[94,84],[330,84],[345,104],[360,84],[546,84],[546,174],[636,174],[636,356],[94,356]];return rafLoop(t=>{const u=(t*.25)%(P.length-1),i=Math.floor(u),f=u-i;b.setAttribute("cx",P[i][0]+(P[i+1][0]-P[i][0])*f);b.setAttribute("cy",P[i][1]+(P[i+1][1]-P[i][1])*f)})},
    en:"Closing is dilation followed by erosion. Now the ball rolls on the outside of the boundary. Closing also smooths the contour, but it fuses narrow breaks, fills long thin gulfs, and removes small holes.",
    bn:"ক্লোজিং হলো প্রথমে ডাইলেশন, তারপর ইরোশন। এবার বলটি বাউন্ডারির বাইরে দিয়ে গড়ায়। ক্লোজিংও কনট্যুর মসৃণ করে, তবে এটি সরু ফাটল জোড়া দেয়, লম্বা সরু খাঁজ ভরিয়ে দেয় এবং ছোট গর্ত দূর করে।"},
+ {scene:"num",k:0,fx:(svg,_)=>{_.setup(svg,CL_A,["A","A ⊕ B","A • B = (A ⊕ B) ⊖ B"],0,"Closing, step 1: dilation");const L=[];_.stage(L,0,CL_A,"dilate");
+   L.push([SPD(1000),()=>_.say("the hole and the one-pixel gap are filled","but the object has also grown by one pixel all round")]);return anim(L)},
+   en:"Now closing, on a different image: two blocks separated by a gap one pixel wide, and a one-pixel hole in the left block. First, dilation: wherever B touches the object, the output is 1. The hole and the gap are filled, but the whole object has also grown by one pixel on every side.",
+   bn:"এবার ক্লোজিং, অন্য একটি ইমেজে: এক পিক্সেল চওড়া ফাঁক দিয়ে আলাদা দুটি ব্লক, আর বাঁয়ের ব্লকে এক পিক্সেলের একটি গর্ত। প্রথমে ডাইলেশন: B যেখানেই বস্তুকে ছোঁয়, আউটপুট 1। গর্ত আর ফাঁক ভরে যায়, কিন্তু পুরো বস্তুটিও প্রতিটি পাশে এক পিক্সেল বেড়ে যায়।"},
+ {scene:"num",k:0,fx:(svg,_)=>{_.setup(svg,CL_A,["A","A ⊕ B","A • B = (A ⊕ B) ⊖ B"],1,"Closing, step 2: erosion of the dilated image");const D=gDilate(CL_A,SQ);showBin(_.N[1],D.concat(Array(9-D.length).fill(Array(10).fill(0))));const L=[];
+   _.stage(L,1,D,"erode");L.push([SPD(1100),()=>_.say("the outline is back to its original size","the hole and the gap stay filled: one solid block")]);return anim(L)},
+   en:"Second, erosion of the dilated image with the same B. The extra pixel all round is eroded away, so the outline returns to its original size. But the hole and the gap stay filled, because B fits there now. The two blocks have fused into one solid block. That is closing: narrow breaks are fused and small holes are filled.",
+   bn:"দ্বিতীয়ত, একই B দিয়ে ডাইলেট করা ইমেজের ইরোশন। চারপাশের বাড়তি পিক্সেল ক্ষয়ে যায়, তাই বাইরের রেখা আগের মাপে ফিরে আসে। কিন্তু গর্ত আর ফাঁক ভরাই থাকে, কারণ এখন সেখানে B এঁটে যায়। দুটি ব্লক জুড়ে একটি নিরেট ব্লক হয়েছে। এটাই ক্লোজিং: সরু ফাটল জোড়া লাগে আর ছোট গর্ত ভরে যায়।"},
  {scene:"fp",k:0,en:"Together they make a good noise filter. Opening a noisy fingerprint removes the background specks. Closing the result then fills the small breaks in the ridges. Applying opening or closing a second time has no further effect: both are idempotent.",
    bn:"দুটি মিলে একটি ভালো নয়েজ ফিল্টার হয়। নয়েজযুক্ত ফিঙ্গারপ্রিন্টে ওপেনিং করলে ব্যাকগ্রাউন্ডের দাগগুলো চলে যায়। তারপর ফলাফলে ক্লোজিং করলে রেখার ছোট ফাঁকগুলো ভরে যায়। ওপেনিং বা ক্লোজিং দ্বিতীয়বার করলে আর কোনো পরিবর্তন হয় না: দুটোই আইডেমপোটেন্ট।"}
 ],
 points:[{en:"<b>Opening A ∘ B = (A ⊖ B) ⊕ B</b>: removes small objects, thin lines, internal noise.",bn:"<b>ওপেনিং A ∘ B = (A ⊖ B) ⊕ B</b>: ছোট বস্তু, সরু রেখা, ভেতরের নয়েজ সরায়।"},{en:"<b>Closing A • B = (A ⊕ B) ⊖ B</b>: fuses narrow breaks, fills small holes. Both are idempotent; (A • B)ᶜ = Aᶜ ∘ B̂.",bn:"<b>ক্লোজিং A • B = (A ⊕ B) ⊖ B</b>: সরু ফাটল জোড়ে, ছোট গর্ত ভরে। দুটোই আইডেমপোটেন্ট; (A • B)ᶜ = Aᶜ ∘ B̂।"}]},
 /* 6 */
 {id:"hitmiss",slides:"32–37",title:{en:"Hit-or-miss transform",bn:"হিট-অর-মিস ট্রান্সফর্ম"},
-svg:`<text class="mono am lg" x="40" y="44">A ⊛ B = (A ⊖ B₁) ∩ (Aᶜ ⊖ B₂)</text><g id="hm-a"></g><g id="hm-k"></g><g id="hm-b1"></g><g id="hm-b2"></g><text id="hm-t" class="sm" x="430" y="350"></text><text class="sm dim" x="430" y="380">B₁ probes the foreground, B₂ the background</text>`,
+svg:`<text class="mono am lg" x="40" y="44">A ⊛ B = (A ⊖ B₁) ∩ (Aᶜ ⊖ B₂)</text><g id="hm-a"></g><g id="hm-k"></g><g id="hm-b1"></g><g id="hm-b2"></g><text id="hm-t" class="sm" x="430" y="350"></text><text id="hm-t2" class="sm am" x="430" y="320"></text><text class="sm dim" x="430" y="380">B₁ probes the foreground, B₂ the background</text>`,
 init(svg,_){const A=parse(`0 0 0 0 0 0 0 0 0 0
 0 1 0 0 0 1 1 1 0 0
 0 0 0 0 0 1 1 1 0 0
@@ -4026,15 +4136,26 @@ init(svg,_){const A=parse(`0 0 0 0 0 0 0 0 0 0
 0 1 1 0 0 0 1 0 0 0
 0 0 0 0 0 0 0 0 1 0
 0 0 1 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0`);_.A=A;_.M=mat($$(svg,"#hm-a"),{x:40,y:70,cs:34,data:A,notext:1});showBin(_.M,A,"on");_.K=kbox($$(svg,"#hm-k"),_.M,3);
+0 0 0 0 0 0 0 0 0 0`);_.A=A;_.M=mat($$(svg,"#hm-a"),{x:40,y:70,cs:34,data:A,notext:1});showBin(_.M,A,"on");_.F=seFrame($$(svg,"#hm-k"),_.M,HM_T,true);
   const b1=mat($$(svg,"#hm-b1"),{x:440,y:110,cs:40,data:[[0,0,0],[0,1,0],[0,0,0]],label:"B₁ (foreground)"});b1.cls(1,1,"b");const b2=mat($$(svg,"#hm-b2"),{x:620,y:110,cs:40,data:[[1,1,1],[1,0,1],[1,1,1]],label:"B₂ (background)"});[[0,0],[0,1],[0,2],[1,0],[1,2],[2,0],[2,1],[2,2]].forEach(([r,c])=>b2.cls(r,c,"a"));
-  _.H=AND(gErode(A,[[0,0,0],[0,1,0],[0,0,0]]),gErode(NOT(A),[[1,1,1],[1,0,1],[1,1,1]]))},
+  _.H=AND(gErode(A,[[0,0,0],[0,1,0],[0,0,0]]),gErode(NOT(A),[[1,1,1],[1,0,1],[1,1,1]]));
+  _.cmp=(r,c)=>{const o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++){const rr=r+i-1,cc=c+j-1,v=rr>=0&&cc>=0&&rr<9&&cc<10?A[rr][cc]:0;o.push([rr,cc,v===HM_T[i][j]])}return o};
+  _.say=(a,b)=>{$$(svg,"#hm-t").textContent=a;$$(svg,"#hm-t2").textContent=b||""}},
 steps:[
- {k:0,fx:(svg,_)=>{_.M.clear("c");$$(svg,"#hm-t").textContent="pattern: a single isolated pixel"},en:"The hit-or-miss transform looks for a particular pattern of foreground and background pixels, so it is a basic tool for shape detection. It uses two structuring elements: B1 must fit in the foreground, and B2 must fit in the background. Here B1 is a single pixel and B2 is the ring around it, so the pattern is an isolated point.",
+ {k:0,fx:(svg,_)=>{_.F.hide();_.M.clear("c","d");_.say("pattern: a single isolated pixel")},en:"The hit-or-miss transform looks for a particular pattern of foreground and background pixels, so it is a basic tool for shape detection. It uses two structuring elements: B1 must fit in the foreground, and B2 must fit in the background. Here B1 is a single pixel and B2 is the ring around it, so the pattern is an isolated point.",
    bn:"হিট-অর-মিস ট্রান্সফর্ম ফোরগ্রাউন্ড ও ব্যাকগ্রাউন্ড পিক্সেলের একটি নির্দিষ্ট প্যাটার্ন খোঁজে, তাই এটি আকৃতি শনাক্তের একটি মৌলিক টুল। এতে দুটি স্ট্রাকচারিং এলিমেন্ট লাগে: B1 ফোরগ্রাউন্ডে এঁটে যেতে হবে, আর B2 ব্যাকগ্রাউন্ডে। এখানে B1 একটি পিক্সেল আর B2 তার চারপাশের বলয়, তাই প্যাটার্নটি হলো একটি একক বিচ্ছিন্ন বিন্দু।"},
- {k:0,fx:(svg,_)=>{_.M.clear("c");const L=[];for(let r=0;r<7;r++)for(let c=0;c<8;c++)L.push([150,()=>{_.K.at(r,c);if(_.H[r+1][c+1]){_.M.cls(r+1,c+1,"c");$$(svg,"#hm-t").textContent=`match at (${r+1},${c+1})`}}]);L.reset=()=>_.M.clear("c");return seq(L,true,2500)},
-   en:"The output is the intersection of A eroded by B1 and the complement of A eroded by B2. A pixel is marked only when both conditions hold. The isolated points are found, while pixels that belong to larger shapes are rejected, because their neighbourhood is not all background.",
-   bn:"আউটপুট হলো B1 দিয়ে A-এর ইরোশন এবং B2 দিয়ে A-এর কমপ্লিমেন্টের ইরোশনের ইন্টারসেকশন। দুটি শর্তই পূরণ হলে তবেই একটি পিক্সেল চিহ্নিত হয়। বিচ্ছিন্ন বিন্দুগুলো খুঁজে পাওয়া যায়, আর বড় আকৃতির অংশ যে পিক্সেলগুলো, সেগুলো বাদ পড়ে, কারণ তাদের চারপাশ পুরোপুরি ব্যাকগ্রাউন্ড নয়।"}
+ {k:0,fx:(svg,_)=>{_.F.hide();_.M.clear("c","d");const L=[[SPD(600),()=>{}]];
+   [[1,1],[2,6]].forEach(([r,c])=>{const U=_.cmp(r,c),ok=U.every(x=>x[2]);L.push([SPD(1200),()=>{_.M.clear("c","d");_.F.hit(false);_.F.at(r,c);_.say(`template on row ${r+1}, column ${c+1}`,"")}]);
+     U.forEach(([rr,cc,m])=>L.push([SPD(480),()=>_.M.cls(rr,cc,m?"c":"d")]));
+     L.push([SPD(1800),()=>{_.F.hit(ok);_.say(`template on row ${r+1}, column ${c+1}`,ok?"all 9 cells agree: B₁ fits A and B₂ fits Aᶜ → match":`${U.filter(x=>!x[2]).length} of 9 cells disagree → no match`)}])});
+   L.push([SPD(800),()=>{_.F.hide();_.M.clear("c","d")}]);return anim(L)},
+   en:"Let's check the template at two pixels, cell by cell. The centre must be 1, for B1, and the eight cells around it must be 0, for B2. At row 2, column 2, the centre is 1 and all eight neighbours are 0, so all nine cells agree, shown in green. That is a match. At row 3, column 7, inside the block, the centre is 1 but eight neighbours are 1 instead of 0, shown in red. That is not a match.",
+   bn:"চলো দুটি পিক্সেলে টেমপ্লেটটি ঘর ধরে ধরে যাচাই করি। B1-এর জন্য মাঝের ঘরটি 1 হতে হবে, আর B2-এর জন্য চারপাশের আটটি ঘর 0 হতে হবে। সারি ২, কলাম ২-এ মাঝেরটি 1 আর আটটি প্রতিবেশীই 0, তাই নয়টি ঘরই মেলে, সবুজ রঙে। এটি একটি মিল। সারি ৩, কলাম ৭-এ, ব্লকের ভেতরে, মাঝেরটি 1 কিন্তু আটটি প্রতিবেশী 0-এর বদলে 1, লাল রঙে। এটি মিল নয়।"},
+ {k:0,fx:(svg,_)=>{_.F.hide();_.M.clear("c","d");let n=0;const L=[[SPD(600),()=>_.say("","")]];
+   for(let r=1;r<8;r++)for(let c=1;c<9;c++)L.push([SPD(300),()=>{const h=!!_.H[r][c];_.F.at(r,c);_.F.hit(h);if(h){n++;_.M.cls(r,c,"c");_.say(`match at row ${r+1}, column ${c+1}`,`${n} isolated pixel${n>1?"s":""} found`)}}]);
+   L.push([SPD(900),()=>{_.F.hide();_.say("",`${n} isolated pixels found; pixels in larger shapes are rejected`)}]);return anim(L)},
+   en:"The output is the intersection of A eroded by B1 and the complement of A eroded by B2. A pixel is marked only when both conditions hold. The isolated points are found, while pixels that belong to larger shapes are rejected, because their neighbourhood is not all background. The template visits every pixel, and the frame turns green at each of the five isolated pixels.",
+   bn:"আউটপুট হলো B1 দিয়ে A-এর ইরোশন এবং B2 দিয়ে A-এর কমপ্লিমেন্টের ইরোশনের ইন্টারসেকশন। দুটি শর্তই পূরণ হলে তবেই একটি পিক্সেল চিহ্নিত হয়। বিচ্ছিন্ন বিন্দুগুলো খুঁজে পাওয়া যায়, আর বড় আকৃতির অংশ যে পিক্সেলগুলো, সেগুলো বাদ পড়ে, কারণ তাদের চারপাশ পুরোপুরি ব্যাকগ্রাউন্ড নয়। টেমপ্লেটটি প্রতিটি পিক্সেলে যায়, আর পাঁচটি বিচ্ছিন্ন পিক্সেলের প্রতিটিতে ফ্রেম সবুজ হয়।"}
 ],
 points:[{en:"<b>A ⊛ B = (A ⊖ B₁) ∩ (Aᶜ ⊖ B₂)</b>; B₁ for foreground, B₂ for background.",bn:"<b>A ⊛ B = (A ⊖ B₁) ∩ (Aᶜ ⊖ B₂)</b>; B₁ ফোরগ্রাউন্ডের জন্য, B₂ ব্যাকগ্রাউন্ডের জন্য।"},{en:"A basic tool for shape (pattern) detection.",bn:"আকৃতি (প্যাটার্ন) শনাক্তের একটি মৌলিক টুল।"}]},
 /* 7 */
